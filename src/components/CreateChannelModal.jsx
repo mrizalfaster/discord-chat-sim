@@ -1,4 +1,4 @@
-import { Film, Hash, Mic, Plus, Save, Smile, Sparkles, Sticker, UserCheck, Users, X } from "lucide-react";
+import { Film, Hash, Languages, Mic, Plus, Save, Smile, Sparkles, Sticker, UserCheck, Users, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 
@@ -12,15 +12,14 @@ export function getMemberColor(name = "") {
   return DISCORD_MEMBER_COLORS[Math.abs(hash) % DISCORD_MEMBER_COLORS.length];
 }
 
-const DEFAULT_GROUP_SCRIPT = `Wumpus: Halo semua! Selamat datang di grup baru 🎉
-RainMan: Wih rame nih, akhirnya grupnya jadi juga!
-Rizal: Halo guys! Gue baru beresin fitur grup chat dan media di web ini.
-Karina: Serius?! Bisa kirim stiker sama voice note juga nggak?
+const DEFAULT_JP_3LAYER_SCRIPT = `Kenji: [sticker:wumpus-wave]
+Kenji: みんな、今日の夜ジムに行かない？ | Minna, kyou no yoru jimu ni ikanai? | Semuanya, malam ini mau pergi ke gym nggak? | Everyone, want to go to the gym tonight?
+Aoi: いいね！何時ごろ集合する？ | Ii ne! Nanji goro shuugou suru? | Boleh banget! Kumpul jam berapa? | Sounds good! Around what time should we meet?
+Rizal: 7時でどう？仕事が終わってからそのまま向かうよ。 | Shichi-ji de dou? Shigoto ga owatte kara sono mama mukau yo. | Gimana kalau jam 7? Setelah kerja selesai aku langsung ke sana. | How about 7 o'clock? I'll head straight there after finishing work.
+Haruka: 賛成！今日は腕と背中のトレーニングをしよう。 | Sansei! Kyou wa ude to senaka no toreeningu o shiyou. | Setuju! Hari ini ayo latihan lengan dan punggung. | Agreed! Let's do arm and back training today.
 Rizal: [sticker:mantap]
-Rizal: Bisa dong, coba tes kirim GIF atau pesan suara!
-BigFROG: [gif:party-time]
-Wumpus: [voice:0:05|Tes suara masuk guys, jernih banget!]
-Karina: 🤣🔥`;
+Kenji: トレーニングのあと、辛い鶏肉料理を食べに行こうよ！ | Toreeningu no ato, karai toriniku ryouri o tabe ni ikou yo! | Setelah latihan, ayo pergi makan masakan ayam pedas! | After the workout, let's go eat spicy chicken!
+Aoi: 最高！それが一番の楽しみだね 😂 | Saikou! Sore ga ichiban no tanoshimi da ne 😂 | Mantap banget! Itu yang paling ditunggu-tunggu 😂 | Awesome! That's the best part 😂`;
 
 export default function CreateChannelModal({ isOpen, onClose, onSaved, editData }) {
   const [slug, setSlug] = useState("");
@@ -60,6 +59,15 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
           if (d.msg_type === "voice") {
             return `${prefix}: [voice:${d.media_content || "0:05|Pesan suara"}]`;
           }
+
+          if (d.romaji || d.en_text) {
+            const parts = [d.message, d.romaji || "", d.sub_text || "", d.en_text || ""];
+            while (parts.length > 1 && !parts[parts.length - 1]) {
+              parts.pop();
+            }
+            return `${prefix}: ${parts.join(" | ")}`;
+          }
+
           return `${prefix}: ${d.message}${d.sub_text ? ` | ${d.sub_text}` : ""}`;
         })
         .join("\n");
@@ -70,7 +78,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
       setDescription("");
       setSelfName("Rizal");
       setSelfColor("#5865F2");
-      setRawScript(DEFAULT_GROUP_SCRIPT);
+      setRawScript(DEFAULT_JP_3LAYER_SCRIPT);
     }
   }, [isOpen, editData]);
 
@@ -106,7 +114,9 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
             msg_type: "sticker",
             media_content: stickerMatch[1].trim(),
             message: `[Stiker: ${stickerMatch[1].trim()}]`,
+            romaji: null,
             sub_text: null,
+            en_text: null,
           };
         }
 
@@ -121,7 +131,9 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
             msg_type: "gif",
             media_content: gifMatch[1].trim(),
             message: `[GIF: ${gifMatch[1].trim()}]`,
+            romaji: null,
             sub_text: null,
+            en_text: null,
           };
         }
 
@@ -136,12 +148,29 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
             msg_type: "voice",
             media_content: voiceMatch[1].trim(),
             message: `[Voice Note]`,
+            romaji: null,
             sub_text: null,
+            en_text: null,
           };
         }
 
-        const [mainText, subText] = rawBody.split("|").map((s) => s.trim());
+        const parts = rawBody.split("|").map((s) => s.trim());
+        const mainText = parts[0];
         if (!mainText) return null;
+
+        let romaji = null;
+        let subText = null;
+        let enText = null;
+
+        if (parts.length >= 3) {
+          // Format 3 Lapis: Jepang | Romaji | Indo | Inggris (opsional)
+          romaji = parts[1] || null;
+          subText = parts[2] || null;
+          enText = parts[3] || null;
+        } else if (parts.length === 2) {
+          // Format 2 bagian: Teks Utama | Sub-teks / Arti
+          subText = parts[1] || null;
+        }
 
         return {
           step_order: idx + 1,
@@ -152,7 +181,9 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
           msg_type: "text",
           media_content: null,
           message: mainText,
-          sub_text: subText || null,
+          romaji,
+          sub_text: subText,
+          en_text: enText,
         };
       })
       .filter(Boolean);
@@ -227,7 +258,9 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
         msg_type: item.msg_type,
         media_content: item.media_content,
         message: item.message,
+        romaji: item.romaji,
         sub_text: item.sub_text,
+        en_text: item.en_text,
       }));
 
       const { error: diagError } = await supabase.from("dialogues").insert(rowsToInsert);
@@ -250,7 +283,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
           <div>
             <h2 className="text-lg font-bold text-[#f2f3f5]">{isEditMode ? `Edit Grup #${editData.conversation.slug}` : "Buat Grup Chat Baru"}</h2>
             <p className="text-xs text-[#949ba4]">
-              Gunakan <code className="text-white">{selfName || "Rizal"}:</code> untuk obrolan sisi kanan, dan nama lain untuk member di sisi kiri
+              Format 3 Lapis: <code className="text-white">Nama: Jepang | Romaji | Indo | Inggris</code>
             </p>
           </div>
           <button onClick={onClose} className="text-[#949ba4] hover:text-white p-1 rounded">
@@ -266,7 +299,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
               <label className="block text-xs font-bold uppercase text-[#b5bac1] mb-1.5">Nama Channel Grup</label>
               <div className="flex items-center bg-[#1e1f22] rounded px-3 py-2">
                 <Hash size={16} className="text-[#949ba4] mr-1.5 shrink-0" />
-                <input type="text" placeholder="fakta-unik-laut-dalam" value={slug} onChange={(e) => setSlug(formatSlug(e.target.value))} className="bg-transparent text-sm text-white focus:outline-none w-full" required />
+                <input type="text" placeholder="nihongo-chat-group" value={slug} onChange={(e) => setSlug(formatSlug(e.target.value))} className="bg-transparent text-sm text-white focus:outline-none w-full" required />
               </div>
             </div>
 
@@ -274,7 +307,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
               <label className="block text-xs font-bold uppercase text-[#b5bac1] mb-1.5">Topik Grup</label>
               <input
                 type="text"
-                placeholder="Misal: Bahas fakta unik & misteri bumi"
+                placeholder="Misal: Latihan percakapan Jepang 3 lapis"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className="w-full bg-[#1e1f22] rounded px-3 py-2 text-sm text-white focus:outline-none"
@@ -282,7 +315,6 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
             </div>
           </div>
 
-          {/* Profil Kamu (Sisi Kanan) */}
           <div className="bg-[#2b2d31] p-3 rounded-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="text-xs font-bold text-[#f2f3f5] flex items-center gap-1.5">
@@ -290,7 +322,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
                 <span>Identitas Kamu (Muncul di Sisi Kanan)</span>
               </div>
               <p className="text-[11px] text-[#949ba4]">
-                Ketik <code className="text-white">{selfName || "Rizal"}: pesan</code> di naskah untuk berbicara dari sisi kanan
+                Ketik <code className="text-white">{selfName || "Rizal"}: pesan</code> untuk berbicara dari sisi kanan
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -304,22 +336,26 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
               <label className="text-xs font-bold uppercase text-[#b5bac1]">Naskah Grup ({parsedDialogues.length} pesan)</label>
 
               <div className="flex flex-wrap gap-1">
-                <button type="button" onClick={() => appendLine(`${selfName || "Rizal"}: `)} className="text-[11px] bg-[#5865F2] hover:bg-[#4752c4] px-2 py-0.5 rounded text-white font-medium flex items-center gap-1">
-                  <UserCheck size={11} /> + {selfName || "Rizal"} (Kanan)
+                <button
+                  type="button"
+                  onClick={() => appendLine(`${selfName || "Rizal"}: 日本語 | Romaji | Arti Indo | English`)}
+                  className="text-[11px] bg-[#5865F2] hover:bg-[#4752c4] px-2 py-0.5 rounded text-white font-medium flex items-center gap-1"
+                >
+                  <Languages size={11} /> + 3 Lapis JP
                 </button>
-                <button type="button" onClick={() => appendLine("Wumpus: ")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine("Kenji: ")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
                   <Users size={11} /> + Member
                 </button>
-                <button type="button" onClick={() => appendLine(`${selfName || "Rizal"}: [sticker:wumpus-wave]`)} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine(`${selfName || "Rizal"}: [sticker:mantap]`)} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
                   <Sticker size={11} /> Stiker
                 </button>
-                <button type="button" onClick={() => appendLine("Wumpus: [gif:party-time]")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine("Aoi: [gif:party-time]")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
                   <Film size={11} /> GIF
                 </button>
-                <button type="button" onClick={() => appendLine("Karina: [voice:0:05|Halo guys, suara gue kedengeran?]")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine("Haruka: [voice:0:05|お疲れ様でした！]")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
                   <Mic size={11} /> Voice
                 </button>
-                <button type="button" onClick={() => appendLine("RainMan: 🤣🔥")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine("Kenji: 😂🔥")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
                   <Smile size={11} /> Emot
                 </button>
               </div>
@@ -329,16 +365,20 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
           </div>
 
           {parsedDialogues.length > 0 && (
-            <div className="bg-[#2b2d31] rounded p-3 max-h-36 overflow-y-auto space-y-1.5 border border-[#1f2023]">
+            <div className="bg-[#2b2d31] rounded p-3 max-h-40 overflow-y-auto space-y-2 border border-[#1f2023]">
               <div className="text-[11px] font-bold uppercase text-[#949ba4] flex items-center gap-1">
-                <Sparkles size={12} className="text-[#5865F2]" /> Preview Urutan Grup
+                <Sparkles size={12} className="text-[#5865F2]" /> Preview 3 Lapis
               </div>
               {parsedDialogues.map((d, i) => (
-                <div key={i} className={`text-xs flex items-center gap-2 ${d.is_dev ? "justify-end text-right" : "justify-start text-left"}`}>
-                  <span style={{ color: d.sender_color }} className="font-semibold shrink-0">
-                    {d.sender_name}:
-                  </span>
-                  <span className="text-[#dbdee1] truncate">{d.message}</span>
+                <div key={i} className={`text-xs flex flex-col ${d.is_dev ? "items-end text-right" : "items-start text-left"}`}>
+                  <div>
+                    <span style={{ color: d.sender_color }} className="font-semibold mr-1.5">
+                      {d.sender_name}:
+                    </span>
+                    <span className="text-[#f2f3f5]">{d.message}</span>
+                  </div>
+                  {d.romaji && <span className="text-[11px] text-[#949ba4]">{d.romaji}</span>}
+                  {(d.sub_text || d.en_text) && <span className="text-[11px] text-[#b5bac1]">{[d.sub_text, d.en_text].filter(Boolean).join(" • ")}</span>}
                 </div>
               ))}
             </div>

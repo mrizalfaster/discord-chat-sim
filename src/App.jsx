@@ -1,4 +1,4 @@
-import { ChevronDown, Gift, Hash, Menu, MessageSquare, Minus, Pause, Pencil, Play, Plus, RotateCcw, Search, Smile, Sticker, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronDown, Gift, Hash, Languages, Menu, MessageSquare, Minus, Pause, Pencil, Play, Plus, RotateCcw, Smile, Sticker, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CreateChannelModal, { getMemberColor } from "./components/CreateChannelModal";
 import RichMessageContent from "./components/RichMessageContent";
@@ -6,6 +6,13 @@ import { supabase } from "./lib/supabase";
 import { playDiscordPing } from "./utils/sound";
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.5, 2];
+
+const LANG_MODES = [
+  { id: "all", label: "3 Lapis" },
+  { id: "spoiler", label: "Spoiler" },
+  { id: "romaji", label: "JP+Romaji" },
+  { id: "jp-only", label: "JP Saja" },
+];
 
 function formatStepTimestamp(stepOrder) {
   const baseMinutes = 9 * 60 + 45 + Math.floor((stepOrder - 1) / 2);
@@ -35,6 +42,7 @@ export default function App() {
   const [showMemberList, setShowMemberList] = useState(true);
   const [channelsExpanded, setChannelsExpanded] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [langMode, setLangMode] = useState("all");
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editData, setEditData] = useState(null);
@@ -122,7 +130,7 @@ export default function App() {
       return;
     }
 
-    const readDelay = (visibleCount === 0 ? 250 : 1200) / autoSpeed;
+    const readDelay = (visibleCount === 0 ? 250 : 1350) / autoSpeed;
     const typingDuration = 750 / autoSpeed;
 
     const startTypingTimer = setTimeout(() => {
@@ -207,7 +215,7 @@ export default function App() {
     requestAnimationFrame(() => {
       el.scrollTop = el.scrollHeight;
     });
-  }, [visibleCount, isTyping]);
+  }, [visibleCount, isTyping, langMode]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -223,7 +231,6 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleNextMessage, isModalOpen]);
 
-  // Nama utama sisi kanan selalu "Rizal" (atau nama kustom selain "Developer")
   const selfDisplayName = useMemo(() => {
     if (!activeConv?.dev_name || activeConv.dev_name === "Developer") {
       return "Rizal";
@@ -391,7 +398,7 @@ export default function App() {
             )}
           </div>
 
-          {/* User Status Panel (Rizal) */}
+          {/* User Status Panel */}
           <div className="h-[52px] bg-[#232428] px-2 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-[#35373c] cursor-pointer min-w-0">
               <div className="relative shrink-0">
@@ -412,7 +419,7 @@ export default function App() {
           </div>
         </aside>
 
-        {/* 3. AREA CHAT GRUP UTAMA (Member di Kiri, Rizal di Kanan Tanpa Gelembung) */}
+        {/* 3. AREA CHAT GRUP UTAMA */}
         <main
           onClick={() => {
             if (isAutoPlay) setIsAutoPlay(false);
@@ -421,7 +428,7 @@ export default function App() {
           className="flex-1 flex flex-col h-full bg-[#313338] cursor-pointer relative min-w-0"
         >
           {/* Header Channel */}
-          <header className="h-12 px-4 flex items-center justify-between border-b border-[#1f2023] shrink-0 bg-[#313338]">
+          <header className="h-12 px-4 flex items-center justify-between border-b border-[#1f2023] shrink-0 bg-[#313338] gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <button
                 onClick={(e) => {
@@ -436,13 +443,28 @@ export default function App() {
               <h1 className="font-semibold text-[#f2f3f5] text-[15px] truncate">{activeConv?.slug || "general"}</h1>
               {activeConv?.description && (
                 <>
-                  <span className="hidden xl:inline-block w-[1px] h-4 bg-[#3f4147] mx-1" />
-                  <span className="hidden xl:inline text-[13px] text-[#949ba4] truncate">{activeConv.description}</span>
+                  <span className="hidden 2xl:inline-block w-[1px] h-4 bg-[#3f4147] mx-1" />
+                  <span className="hidden 2xl:inline text-[13px] text-[#949ba4] truncate">{activeConv.description}</span>
                 </>
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Kontrol Bahasa 3 Lapis + Auto-Play + Restart */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Switcher Mode Tampilan Bahasa */}
+              <div onClick={(e) => e.stopPropagation()} className="hidden sm:flex items-center bg-[#2b2d31] rounded-[4px] p-0.5 border border-[#1f2023]" title="Ubah tampilan lapisan bahasa">
+                <Languages size={13} className="text-[#949ba4] mx-1.5 shrink-0" />
+                {LANG_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => setLangMode(m.id)}
+                    className={`px-2 py-0.5 rounded-[3px] text-[11px] font-medium transition-colors ${langMode === m.id ? "bg-[#5865F2] text-white" : "text-[#949ba4] hover:text-[#dbdee1]"}`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
               <div className="flex items-center bg-[#2b2d31] rounded-[4px] overflow-hidden border border-[#1f2023]">
                 <button
                   onClick={toggleAutoPlay}
@@ -475,7 +497,7 @@ export default function App() {
                 </button>
               </div>
 
-              <span className="text-xs font-mono bg-[#2b2d31] border border-[#1f2023] px-2.5 py-1 rounded-[4px] text-[#b5bac1]">
+              <span className="text-xs font-mono bg-[#2b2d31] border border-[#1f2023] px-2 py-1 rounded-[4px] text-[#b5bac1]">
                 {visibleCount}/{dialogues.length}
               </span>
 
@@ -493,11 +515,6 @@ export default function App() {
               >
                 <Users size={17} />
               </button>
-
-              <div onClick={(e) => e.stopPropagation()} className="hidden xl:flex items-center justify-between w-32 bg-[#1e1f22] text-[#949ba4] text-xs px-2 py-1 rounded-[4px]">
-                <span>Search</span>
-                <Search size={13} />
-              </div>
             </div>
           </header>
 
@@ -536,8 +553,8 @@ export default function App() {
                 // SISI KANAN: RIZAL (TANPA GELEMBUNG, TANPA BADGE)
                 if (senderInfo.isRight) {
                   return (
-                    <div key={msg.id} className={`animate-discord-msg group flex justify-end px-4 py-[2px] hover:bg-[#2e3035] ${isGrouped ? "mt-[1px]" : "mt-[17px] pt-[2px]"}`}>
-                      <div className="flex items-start flex-row-reverse gap-4 max-w-[85%] sm:max-w-[75%]">
+                    <div key={msg.id} className={`animate-discord-msg group flex justify-end px-4 py-[3px] hover:bg-[#2e3035] ${isGrouped ? "mt-[2px]" : "mt-[18px] pt-[2px]"}`}>
+                      <div className="flex items-start flex-row-reverse gap-4 max-w-[88%] sm:max-w-[76%]">
                         {isGrouped ? (
                           <div className="w-10 shrink-0 flex items-center justify-start pl-0.5 pt-[3px]">
                             <span className="text-[10px] text-transparent group-hover:text-[#949ba4] select-none whitespace-nowrap">{formatShortTime(msg.step_order)}</span>
@@ -558,7 +575,7 @@ export default function App() {
                             </div>
                           )}
 
-                          <RichMessageContent msg={msg} isRight={true} />
+                          <RichMessageContent msg={msg} isRight={true} langMode={langMode} />
                         </div>
                       </div>
                     </div>
@@ -567,7 +584,7 @@ export default function App() {
 
                 // SISI KIRI: MEMBER GRUP
                 return (
-                  <div key={msg.id} className={`animate-discord-msg group relative flex items-start gap-4 px-4 py-[2px] hover:bg-[#2e3035] ${isGrouped ? "mt-[1px]" : "mt-[17px] pt-[2px]"}`}>
+                  <div key={msg.id} className={`animate-discord-msg group relative flex items-start gap-4 px-4 py-[3px] hover:bg-[#2e3035] ${isGrouped ? "mt-[2px]" : "mt-[18px] pt-[2px]"}`}>
                     {isGrouped ? (
                       <div className="w-10 shrink-0 flex items-center justify-end pr-0.5 pt-[3px]">
                         <span className="text-[10px] text-transparent group-hover:text-[#949ba4] select-none whitespace-nowrap">{formatShortTime(msg.step_order)}</span>
@@ -588,7 +605,7 @@ export default function App() {
                         </div>
                       )}
 
-                      <RichMessageContent msg={msg} isRight={false} />
+                      <RichMessageContent msg={msg} isRight={false} langMode={langMode} />
                     </div>
                   </div>
                 );
@@ -596,7 +613,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Indikator Mengetik (Kanan untuk Rizal, Kiri untuk Member) */}
+          {/* Indikator Mengetik */}
           <div className={`h-6 px-4 flex items-center shrink-0 ${nextSenderInfo?.isRight ? "justify-end" : "justify-start"}`}>
             {isTyping && nextSenderInfo && (
               <div className={`animate-discord-msg flex items-center gap-2 text-xs text-[#dbdee1] ${nextSenderInfo.isRight ? "flex-row-reverse" : "flex-row"}`}>
@@ -655,7 +672,6 @@ export default function App() {
               <h3 className="text-[11px] font-bold tracking-[0.02em] text-[#949ba4] uppercase mb-2 px-2">Online — {groupMembers.length + 1}</h3>
 
               <div className="space-y-1">
-                {/* Rizal di urutan teratas */}
                 <div className="flex items-center gap-3 px-2 py-1.5 rounded hover:bg-[#35373c] cursor-pointer">
                   <div className="relative shrink-0">
                     <div style={{ backgroundColor: selfDisplayColor }} className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs">
@@ -671,7 +687,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Member grup lainnya */}
                 {groupMembers.map((member) => (
                   <div key={member.name} className="flex items-center gap-3 px-2 py-1.5 rounded hover:bg-[#35373c] cursor-pointer">
                     <div className="relative shrink-0">
@@ -694,7 +709,6 @@ export default function App() {
         )}
       </div>
 
-      {/* Modal Input & Edit Grup */}
       <CreateChannelModal
         isOpen={isModalOpen}
         editData={editData}

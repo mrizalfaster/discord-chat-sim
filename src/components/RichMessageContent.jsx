@@ -144,8 +144,17 @@ function VoiceMessagePlayer({ duration = "0:06", transcript = "" }) {
   );
 }
 
-export default function RichMessageContent({ msg, isRight = false }) {
+export default function RichMessageContent({
+  msg,
+  isRight = false,
+  langMode = "all", // 'all' | 'spoiler' | 'romaji' | 'jp-only'
+}) {
+  const [revealed, setRevealed] = useState(false);
   const type = msg.msg_type || "text";
+
+  useEffect(() => {
+    setRevealed(false);
+  }, [langMode, msg.id]);
 
   if (type === "sticker") {
     const key = (msg.media_content || "wumpus-wave").toLowerCase();
@@ -209,10 +218,52 @@ export default function RichMessageContent({ msg, isRight = false }) {
     return <div className="text-[40px] leading-[1.15] py-0.5 select-none">{msg.message}</div>;
   }
 
+  const hasRomaji = Boolean(msg.romaji);
+  const hasTranslation = Boolean(msg.sub_text || msg.en_text);
+
+  const showRomaji = hasRomaji && (langMode === "all" || langMode === "romaji" || (langMode === "spoiler" && revealed));
+  const showTranslations = hasTranslation && (langMode === "all" || langMode === "spoiler");
+  const isBlurred = langMode === "spoiler" && !revealed;
+
   return (
     <div className={isRight ? "text-right" : "text-left"}>
-      <p className="text-[#dbdee1] text-[15px] leading-[1.375rem] break-words max-w-[70ch] font-normal">{msg.message}</p>
-      {msg.sub_text && <div className={`mt-1 text-[13.5px] text-[#b5bac1] max-w-[68ch] ${isRight ? "pr-3 border-r-[3px] border-[#4e5058] ml-auto" : "pl-3 border-l-[3px] border-[#4e5058]"}`}>{msg.sub_text}</div>}
+      {/* LAPIS 1: TEKS UTAMA (KANJI / KANA / TEKS ASLI) */}
+      <p className="text-[#f2f3f5] text-[15.5px] leading-[1.45] break-words max-w-[70ch] font-normal">{msg.message}</p>
+
+      {/* LAPIS 2: ROMAJI */}
+      {showRomaji && <p className="text-[#949ba4] text-[12.5px] leading-[1.35] break-words max-w-[70ch] mt-0.5 tracking-[0.01em]">{msg.romaji}</p>}
+
+      {/* LAPIS 3: TERJEMAHAN INDO & INGGRIS (DISCORD QUOTE BLOCK) */}
+      {showTranslations && (
+        <div
+          onClick={(e) => {
+            if (langMode === "spoiler") {
+              e.stopPropagation();
+              setRevealed((prev) => !prev);
+            }
+          }}
+          title={langMode === "spoiler" ? (isBlurred ? "Klik untuk membuka arti" : "Klik untuk menyembunyikan arti") : undefined}
+          className={`mt-1.5 space-y-1 text-[13px] max-w-[68ch] transition-all duration-150 ${isRight ? "pr-3 border-r-[3px] border-[#4e5058] ml-auto" : "pl-3 border-l-[3px] border-[#4e5058]"} ${
+            langMode === "spoiler" ? (isBlurred ? "bg-[#1e1f22] rounded px-2.5 py-1 cursor-pointer select-none" : "bg-[#2b2d31]/60 rounded px-2.5 py-1 cursor-pointer") : ""
+          }`}
+        >
+          <div className={`space-y-0.5 transition-all duration-150 ${isBlurred ? "blur-[5px] opacity-40" : "blur-0 opacity-100"}`}>
+            {msg.sub_text && (
+              <div className={`flex items-baseline gap-1.5 text-[#dbdee1] ${isRight ? "justify-end" : "justify-start"}`}>
+                <span className="text-[10px] font-mono font-bold px-1 rounded bg-[#23a55a]/20 text-[#23a55a] shrink-0">ID</span>
+                <span>{msg.sub_text}</span>
+              </div>
+            )}
+
+            {msg.en_text && (
+              <div className={`flex items-baseline gap-1.5 text-[#b5bac1] ${isRight ? "justify-end" : "justify-start"}`}>
+                <span className="text-[10px] font-mono font-bold px-1 rounded bg-[#5865F2]/20 text-[#8ea1e1] shrink-0">EN</span>
+                <span>{msg.en_text}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
