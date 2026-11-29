@@ -9,10 +9,13 @@ import { playDiscordPing } from "./utils/sound";
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.5, 2];
 
 const LANG_MODES = [
-  { id: "all", label: "3 Lapis" },
-  { id: "spoiler", label: "Spoiler" },
-  { id: "romaji", label: "JP+Romaji" },
-  { id: "jp-only", label: "JP Saja" },
+  { id: "all", label: "ALL", title: "Semua (JP + Romaji + ID + EN)" },
+  { id: "spoiler", label: "👁️", title: "Mode Spoiler (Sembunyikan Arti)" },
+  { id: "romaji", label: "あA", title: "Jepang + Romaji" },
+  { id: "jp-only", label: "JP", title: "Jepang Saja (Kanji/Kana)" },
+  { id: "romaji-only", label: "RM", title: "Romaji Saja" },
+  { id: "id-only", label: "ID", title: "Indonesia Saja" },
+  { id: "en-only", label: "EN", title: "Inggris Saja" },
 ];
 
 function formatStepTimestamp(stepOrder) {
@@ -640,6 +643,7 @@ export default function App() {
                   <button
                     key={m.id}
                     onClick={() => setLangMode(m.id)}
+                    title={m.title}
                     className={`px-2 py-0.5 rounded-[3px] text-[11px] font-medium transition-colors ${langMode === m.id ? "bg-[#5865F2] text-white" : "text-[#949ba4] hover:text-[#dbdee1]"}`}
                   >
                     {m.label}
@@ -713,7 +717,12 @@ export default function App() {
           <div onClick={(e) => e.stopPropagation()} className="flex md:hidden items-center justify-between gap-2 px-3 py-1.5 bg-[#2b2d31] border-b border-[#1f2023] overflow-x-auto shrink-0">
             <div className="flex items-center bg-[#1e1f22] rounded-[4px] p-0.5 shrink-0">
               {LANG_MODES.map((m) => (
-                <button key={m.id} onClick={() => setLangMode(m.id)} className={`px-2 py-1 rounded-[3px] text-[11px] font-medium whitespace-nowrap transition-colors ${langMode === m.id ? "bg-[#5865F2] text-white" : "text-[#949ba4]"}`}>
+                <button
+                  key={m.id}
+                  onClick={() => setLangMode(m.id)}
+                  title={m.title}
+                  className={`px-2 py-1 rounded-[3px] text-[11px] font-medium whitespace-nowrap transition-colors ${langMode === m.id ? "bg-[#5865F2] text-white" : "text-[#949ba4]"}`}
+                >
                   {m.label}
                 </button>
               ))}
