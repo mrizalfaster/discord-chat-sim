@@ -21,7 +21,7 @@ Rizal: [sticker:mantap]
 Kenji: トレーニングのあと、辛い鶏肉料理を食べに行こうよ！ | Toreeningu no ato, karai toriniku ryouri o tabe ni ikou yo! | Setelah latihan, ayo pergi makan masakan ayam pedas! | After the workout, let's go eat spicy chicken!
 Aoi: 最高！それが一番の楽しみだね 😂 | Saikou! Sore ga ichiban no tanoshimi da ne 😂 | Mantap banget! Itu yang paling ditunggu-tunggu 😂 | Awesome! That's the best part 😂`;
 
-export default function CreateChannelModal({ isOpen, onClose, onSaved, editData }) {
+export default function CreateChannelModal({ isOpen, onClose, onSaved, editData, activeServerId }) {
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
   const [selfName, setSelfName] = useState("Rizal");
@@ -163,12 +163,10 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
         let enText = null;
 
         if (parts.length >= 3) {
-          // Format 3 Lapis: Jepang | Romaji | Indo | Inggris (opsional)
           romaji = parts[1] || null;
           subText = parts[2] || null;
           enText = parts[3] || null;
         } else if (parts.length === 2) {
-          // Format 2 bagian: Teks Utama | Sub-teks / Arti
           subText = parts[1] || null;
         }
 
@@ -207,7 +205,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
 
     const cleanSlug = formatSlug(slug);
     if (!cleanSlug) {
-      setErrorMsg("Nama channel grup wajib diisi.");
+      setErrorMsg("Nama channel obrolan wajib diisi.");
       return;
     }
     if (parsedDialogues.length === 0) {
@@ -220,6 +218,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
       const activeSelf = selfName.trim() || "Rizal";
       const firstMember = parsedDialogues.find((d) => !d.is_dev);
       const payload = {
+        server_id: editData?.conversation?.server_id || activeServerId || null,
         slug: cleanSlug,
         description: description.trim() || null,
         dev_name: activeSelf,
@@ -270,7 +269,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
       onSaved(savedConv, isEditMode);
       onClose();
     } catch (err) {
-      setErrorMsg(err.message || "Gagal menyimpan grup percakapan.");
+      setErrorMsg(err.message || "Gagal menyimpan obrolan.");
     } finally {
       setSubmitting(false);
     }
@@ -281,7 +280,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
       <div onClick={(e) => e.stopPropagation()} className="bg-[#313338] text-[#dbdee1] w-full max-w-2xl rounded-t-2xl sm:rounded-lg shadow-2xl border border-[#1f2023] flex flex-col max-h-[92dvh]">
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#232428] flex items-center justify-between shrink-0">
           <div className="min-w-0 pr-2">
-            <h2 className="text-base sm:text-lg font-bold text-[#f2f3f5] truncate">{isEditMode ? `Edit Grup #${editData.conversation.slug}` : "Buat Grup Chat Baru"}</h2>
+            <h2 className="text-base sm:text-lg font-bold text-[#f2f3f5] truncate">{isEditMode ? `Edit Obrolan #${editData.conversation.slug}` : "Buat Obrolan Baru"}</h2>
             <p className="text-[11px] sm:text-xs text-[#949ba4] truncate">
               Format 3 Lapis: <code className="text-white">Nama: Jepang | Romaji | Indo | Inggris</code>
             </p>
@@ -296,7 +295,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold uppercase text-[#b5bac1] mb-1.5">Nama Channel Grup</label>
+              <label className="block text-xs font-bold uppercase text-[#b5bac1] mb-1.5">Nama Channel Obrolan</label>
               <div className="flex items-center bg-[#1e1f22] rounded px-3 py-2">
                 <Hash size={16} className="text-[#949ba4] mr-1.5 shrink-0" />
                 <input type="text" placeholder="nihongo-chat-group" value={slug} onChange={(e) => setSlug(formatSlug(e.target.value))} className="bg-transparent text-sm text-white focus:outline-none w-full" required />
@@ -304,7 +303,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase text-[#b5bac1] mb-1.5">Topik Grup</label>
+              <label className="block text-xs font-bold uppercase text-[#b5bac1] mb-1.5">Topik Obrolan</label>
               <input
                 type="text"
                 placeholder="Misal: Latihan percakapan Jepang 3 lapis"
@@ -333,7 +332,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
 
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-              <label className="text-xs font-bold uppercase text-[#b5bac1]">Naskah Grup ({parsedDialogues.length} pesan)</label>
+              <label className="text-xs font-bold uppercase text-[#b5bac1]">Naskah Obrolan ({parsedDialogues.length} pesan)</label>
 
               <div className="flex flex-wrap gap-1.5">
                 <button
@@ -390,7 +389,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
             </button>
             <button type="submit" disabled={submitting} className="flex items-center gap-1.5 bg-[#5865F2] hover:bg-[#4752c4] disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded transition">
               {isEditMode ? <Save size={16} /> : <Plus size={16} />}
-              {submitting ? "Menyimpan..." : isEditMode ? "Simpan Perubahan" : "Buat Grup Chat"}
+              {submitting ? "Menyimpan..." : isEditMode ? "Simpan Perubahan" : "Buat Obrolan"}
             </button>
           </div>
         </form>
