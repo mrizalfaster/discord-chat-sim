@@ -1,4 +1,4 @@
-import { ChevronDown, Gift, Hash, Menu, MessageSquare, Minus, Pause, Pencil, Play, Plus, RotateCcw, Search, ShieldCheck, Smile, Sticker, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronDown, Gift, Hash, Menu, MessageSquare, Minus, Pause, Pencil, Play, Plus, RotateCcw, Search, Smile, Sticker, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CreateChannelModal, { getMemberColor } from "./components/CreateChannelModal";
 import RichMessageContent from "./components/RichMessageContent";
@@ -223,42 +223,50 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleNextMessage, isModalOpen]);
 
-  // Helper resolusi pengirim (mendukung naskah grup baru maupun data lama A/B)
+  // Nama utama sisi kanan selalu "Rizal" (atau nama kustom selain "Developer")
+  const selfDisplayName = useMemo(() => {
+    if (!activeConv?.dev_name || activeConv.dev_name === "Developer") {
+      return "Rizal";
+    }
+    return activeConv.dev_name;
+  }, [activeConv]);
+
+  const selfDisplayColor = activeConv?.dev_color || "#5865F2";
+
   const resolveSenderInfo = useCallback(
     (msg) => {
       if (!msg || !activeConv) {
-        return { name: "Member", color: "#23A55A", isDev: false };
+        return { name: "Member", color: "#23A55A", isRight: false };
       }
-      const isDev = Boolean(msg.is_dev || msg.sender === "DEV");
-      if (isDev) {
+      const isRight = Boolean(msg.is_dev || msg.sender === "DEV" || msg.sender_name?.toUpperCase() === "RIZAL");
+      if (isRight) {
+        const cleanName = msg.sender_name && msg.sender_name !== "Developer" ? msg.sender_name : selfDisplayName;
         return {
-          name: msg.sender_name || activeConv.dev_name || "Developer",
-          color: msg.sender_color || activeConv.dev_color || "#5865F2",
-          isDev: true,
+          name: cleanName,
+          color: msg.sender_color || selfDisplayColor,
+          isRight: true,
         };
       }
       if (msg.sender_name) {
         return {
           name: msg.sender_name,
           color: msg.sender_color || getMemberColor(msg.sender_name),
-          isDev: false,
+          isRight: false,
         };
       }
-      // Kompatibilitas data lama A / B
       const isCharB = msg.sender === "B";
       const name = isCharB ? activeConv.char_b_name || "Member B" : activeConv.char_a_name || "Member A";
       const color = isCharB ? activeConv.char_b_color || "#23A55A" : activeConv.char_a_color || "#F0B232";
-      return { name, color, isDev: false };
+      return { name, color, isRight: false };
     },
-    [activeConv],
+    [activeConv, selfDisplayName, selfDisplayColor],
   );
 
-  // Daftar anggota unik di grup untuk sidebar kanan
   const groupMembers = useMemo(() => {
     const map = new Map();
     dialogues.forEach((d) => {
       const info = resolveSenderInfo(d);
-      if (!info.isDev && !map.has(info.name)) {
+      if (!info.isRight && !map.has(info.name)) {
         map.set(info.name, info);
       }
     });
@@ -383,18 +391,18 @@ export default function App() {
             )}
           </div>
 
-          {/* User Status Panel (Developer) */}
+          {/* User Status Panel (Rizal) */}
           <div className="h-[52px] bg-[#232428] px-2 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-[#35373c] cursor-pointer min-w-0">
               <div className="relative shrink-0">
-                <div style={{ backgroundColor: activeConv?.dev_color || "#5865F2" }} className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white">
-                  {(activeConv?.dev_name || "DEV").slice(0, 2).toUpperCase()}
+                <div style={{ backgroundColor: selfDisplayColor }} className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white">
+                  {selfDisplayName.slice(0, 2).toUpperCase()}
                 </div>
                 <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#23a55a] border-[2.5px] border-[#232428] rounded-full" />
               </div>
               <div className="leading-tight truncate">
-                <div className="text-[13px] font-semibold text-[#f2f3f5] truncate">{activeConv?.dev_name || "Developer"}</div>
-                <div className="text-[11px] text-[#949ba4]">Developer • Online</div>
+                <div className="text-[13px] font-semibold text-[#f2f3f5] truncate">{selfDisplayName}</div>
+                <div className="text-[11px] text-[#949ba4]">Online</div>
               </div>
             </div>
 
@@ -404,7 +412,7 @@ export default function App() {
           </div>
         </aside>
 
-        {/* 3. AREA CHAT GRUP UTAMA */}
+        {/* 3. AREA CHAT GRUP UTAMA (Member di Kiri, Rizal di Kanan Tanpa Gelembung) */}
         <main
           onClick={() => {
             if (isAutoPlay) setIsAutoPlay(false);
@@ -434,7 +442,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Kontrol Auto-Play, Kecepatan, Progress, Restart & Toggle Member List */}
             <div className="flex items-center gap-2 shrink-0">
               <div className="flex items-center bg-[#2b2d31] rounded-[4px] overflow-hidden border border-[#1f2023]">
                 <button
@@ -494,7 +501,7 @@ export default function App() {
             </div>
           </header>
 
-          {/* FEED PESAN GRUP (Member di Kiri, Developer di Kanan) */}
+          {/* FEED PESAN GRUP */}
           <div ref={scrollContainerRef} className="chat-scroll-area flex-1 overflow-y-auto pt-5 pb-3">
             {activeConv && (
               <div className="px-4 mb-4">
@@ -504,8 +511,8 @@ export default function App() {
                 <h2 className="text-[28px] font-bold text-[#f2f3f5] leading-tight">Welcome to #{activeConv.slug}!</h2>
                 <p className="text-[14.5px] text-[#949ba4] mt-1 max-w-[75ch]">
                   Ini adalah awal obrolan grup <span className="text-[#dbdee1] font-medium">#{activeConv.slug}</span> bersama{" "}
-                  <span style={{ color: activeConv.dev_color || "#5865F2" }} className="font-semibold">
-                    {activeConv.dev_name || "Developer"}
+                  <span style={{ color: selfDisplayColor }} className="font-semibold">
+                    {selfDisplayName}
                   </span>{" "}
                   dan {groupMembers.length} anggota lainnya. Klik di mana saja untuk memunculkan pesan.
                 </p>
@@ -524,13 +531,13 @@ export default function App() {
                 const senderInfo = resolveSenderInfo(msg);
                 const prevMsg = visibleMessages[index - 1];
                 const prevInfo = prevMsg ? resolveSenderInfo(prevMsg) : null;
-                const isGrouped = prevInfo && prevInfo.name === senderInfo.name && prevInfo.isDev === senderInfo.isDev;
+                const isGrouped = prevInfo && prevInfo.name === senderInfo.name && prevInfo.isRight === senderInfo.isRight;
 
-                // SISI KANAN: OBROLAN DEVELOPER
-                if (senderInfo.isDev) {
+                // SISI KANAN: RIZAL (TANPA GELEMBUNG, TANPA BADGE)
+                if (senderInfo.isRight) {
                   return (
                     <div key={msg.id} className={`animate-discord-msg group flex justify-end px-4 py-[2px] hover:bg-[#2e3035] ${isGrouped ? "mt-[1px]" : "mt-[17px] pt-[2px]"}`}>
-                      <div className="flex items-start flex-row-reverse gap-3.5 max-w-[85%] sm:max-w-[72%]">
+                      <div className="flex items-start flex-row-reverse gap-4 max-w-[85%] sm:max-w-[75%]">
                         {isGrouped ? (
                           <div className="w-10 shrink-0 flex items-center justify-start pl-0.5 pt-[3px]">
                             <span className="text-[10px] text-transparent group-hover:text-[#949ba4] select-none whitespace-nowrap">{formatShortTime(msg.step_order)}</span>
@@ -543,26 +550,22 @@ export default function App() {
 
                         <div className="flex flex-col items-end min-w-0">
                           {!isGrouped && (
-                            <div className="flex items-center flex-row-reverse gap-2 leading-[1.375rem] mb-0.5">
-                              <span style={{ color: senderInfo.color }} className="font-semibold text-[15px] hover:underline">
+                            <div className="flex items-baseline flex-row-reverse gap-2 leading-[1.375rem]">
+                              <span style={{ color: senderInfo.color }} className="font-medium text-[15px] hover:underline">
                                 {senderInfo.name}
                               </span>
-                              <span className="inline-flex items-center gap-0.5 bg-[#5865F2] text-white text-[10px] font-bold px-1.5 py-[1px] rounded-[3px] tracking-wide">DEV</span>
                               <span className="text-[11px] text-[#949ba4]">{formatStepTimestamp(msg.step_order)}</span>
                             </div>
                           )}
 
-                          {/* Konten pesan kanan dengan aksen halus khas Discord */}
-                          <div className={`${(msg.msg_type || "text") === "text" ? "bg-[#5865F2]/15 border border-[#5865F2]/30 px-3.5 py-2 rounded-2xl rounded-tr-sm" : ""}`}>
-                            <RichMessageContent msg={msg} isDev={true} />
-                          </div>
+                          <RichMessageContent msg={msg} isRight={true} />
                         </div>
                       </div>
                     </div>
                   );
                 }
 
-                // SISI KIRI: OBROLAN MEMBER GRUP (FLAT DISCORD STYLE)
+                // SISI KIRI: MEMBER GRUP
                 return (
                   <div key={msg.id} className={`animate-discord-msg group relative flex items-start gap-4 px-4 py-[2px] hover:bg-[#2e3035] ${isGrouped ? "mt-[1px]" : "mt-[17px] pt-[2px]"}`}>
                     {isGrouped ? (
@@ -585,7 +588,7 @@ export default function App() {
                         </div>
                       )}
 
-                      <RichMessageContent msg={msg} isDev={false} />
+                      <RichMessageContent msg={msg} isRight={false} />
                     </div>
                   </div>
                 );
@@ -593,10 +596,10 @@ export default function App() {
             </div>
           </div>
 
-          {/* Indikator Mengetik (Otomatis Kanan untuk DEV, Kiri untuk Member) */}
-          <div className={`h-6 px-4 flex items-center shrink-0 ${nextSenderInfo?.isDev ? "justify-end" : "justify-start"}`}>
+          {/* Indikator Mengetik (Kanan untuk Rizal, Kiri untuk Member) */}
+          <div className={`h-6 px-4 flex items-center shrink-0 ${nextSenderInfo?.isRight ? "justify-end" : "justify-start"}`}>
             {isTyping && nextSenderInfo && (
-              <div className={`animate-discord-msg flex items-center gap-2 text-xs text-[#dbdee1] ${nextSenderInfo.isDev ? "flex-row-reverse" : "flex-row"}`}>
+              <div className={`animate-discord-msg flex items-center gap-2 text-xs text-[#dbdee1] ${nextSenderInfo.isRight ? "flex-row-reverse" : "flex-row"}`}>
                 <span className="flex items-center gap-[3px] pt-0.5">
                   <span className="w-1.5 h-1.5 bg-[#f2f3f5] rounded-full animate-discord-dot" style={{ animationDelay: "0ms" }} />
                   <span className="w-1.5 h-1.5 bg-[#f2f3f5] rounded-full animate-discord-dot" style={{ animationDelay: "180ms" }} />
@@ -645,35 +648,30 @@ export default function App() {
           </div>
         </main>
 
-        {/* 4. PANEL KANAN: DAFTAR ANGGOTA GRUP KHAS DISCORD (#2b2d31) */}
+        {/* 4. PANEL KANAN: DAFTAR ANGGOTA GRUP */}
         {showMemberList && activeConv && (
           <aside className="hidden lg:flex flex-col w-60 bg-[#2b2d31] border-l border-[#1f2023] p-4 overflow-y-auto shrink-0">
-            {/* Bagian Developer */}
-            <div className="mb-5">
-              <h3 className="text-[11px] font-bold tracking-[0.02em] text-[#949ba4] uppercase mb-2 px-2">Developer — 1</h3>
-              <div className="flex items-center gap-3 px-2 py-1.5 rounded hover:bg-[#35373c] cursor-pointer">
-                <div className="relative shrink-0">
-                  <div style={{ backgroundColor: activeConv.dev_color || "#5865F2" }} className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs">
-                    {(activeConv.dev_name || "DEV").slice(0, 2).toUpperCase()}
-                  </div>
-                  <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#23a55a] border-[2.5px] border-[#2b2d31] rounded-full" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1">
-                    <span style={{ color: activeConv.dev_color || "#5865F2" }} className="text-sm font-medium truncate">
-                      {activeConv.dev_name || "Developer"}
-                    </span>
-                    <ShieldCheck size={14} className="text-[#5865F2] shrink-0" />
-                  </div>
-                  <div className="text-[11px] text-[#949ba4] truncate">Sisi Kanan • Admin</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Bagian Member Grup */}
             <div>
-              <h3 className="text-[11px] font-bold tracking-[0.02em] text-[#949ba4] uppercase mb-2 px-2">Members — {groupMembers.length}</h3>
+              <h3 className="text-[11px] font-bold tracking-[0.02em] text-[#949ba4] uppercase mb-2 px-2">Online — {groupMembers.length + 1}</h3>
+
               <div className="space-y-1">
+                {/* Rizal di urutan teratas */}
+                <div className="flex items-center gap-3 px-2 py-1.5 rounded hover:bg-[#35373c] cursor-pointer">
+                  <div className="relative shrink-0">
+                    <div style={{ backgroundColor: selfDisplayColor }} className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs">
+                      {selfDisplayName.slice(0, 2).toUpperCase()}
+                    </div>
+                    <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#23a55a] border-[2.5px] border-[#2b2d31] rounded-full" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div style={{ color: selfDisplayColor }} className="text-sm font-medium truncate">
+                      {selfDisplayName}
+                    </div>
+                    <div className="text-[11px] text-[#949ba4] truncate">Online</div>
+                  </div>
+                </div>
+
+                {/* Member grup lainnya */}
                 {groupMembers.map((member) => (
                   <div key={member.name} className="flex items-center gap-3 px-2 py-1.5 rounded hover:bg-[#35373c] cursor-pointer">
                     <div className="relative shrink-0">
@@ -686,7 +684,7 @@ export default function App() {
                       <div style={{ color: member.color }} className="text-sm font-medium truncate">
                         {member.name}
                       </div>
-                      <div className="text-[11px] text-[#949ba4] truncate">Sisi Kiri • Online</div>
+                      <div className="text-[11px] text-[#949ba4] truncate">Online</div>
                     </div>
                   </div>
                 ))}

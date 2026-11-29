@@ -2,17 +2,7 @@ import { Film, Hash, Mic, Plus, Save, Smile, Sparkles, Sticker, UserCheck, Users
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 
-// Palet warna khas role Discord untuk tiap member grup
-const DISCORD_MEMBER_COLORS = [
-  "#23A55A", // Green
-  "#F0B232", // Gold
-  "#EB459E", // Fuchsia
-  "#E67E22", // Orange
-  "#1ABC9C", // Teal
-  "#E91E63", // Pink
-  "#9B59B6", // Purple
-  "#3498DB", // Sky Blue
-];
+const DISCORD_MEMBER_COLORS = ["#23A55A", "#F0B232", "#EB459E", "#E67E22", "#1ABC9C", "#E91E63", "#9B59B6", "#3498DB"];
 
 export function getMemberColor(name = "") {
   let hash = 0;
@@ -24,10 +14,10 @@ export function getMemberColor(name = "") {
 
 const DEFAULT_GROUP_SCRIPT = `Wumpus: Halo semua! Selamat datang di grup baru 🎉
 RainMan: Wih rame nih, akhirnya grupnya jadi juga!
-DEV: Halo guys! Gue baru beresin fitur grup chat dan media di web ini.
+Rizal: Halo guys! Gue baru beresin fitur grup chat dan media di web ini.
 Karina: Serius?! Bisa kirim stiker sama voice note juga nggak?
-DEV: [sticker:mantap]
-DEV: Bisa dong, coba tes kirim GIF atau pesan suara!
+Rizal: [sticker:mantap]
+Rizal: Bisa dong, coba tes kirim GIF atau pesan suara!
 BigFROG: [gif:party-time]
 Wumpus: [voice:0:05|Tes suara masuk guys, jernih banget!]
 Karina: 🤣🔥`;
@@ -35,8 +25,8 @@ Karina: 🤣🔥`;
 export default function CreateChannelModal({ isOpen, onClose, onSaved, editData }) {
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
-  const [devName, setDevName] = useState("Developer");
-  const [devColor, setDevColor] = useState("#5865F2");
+  const [selfName, setSelfName] = useState("Rizal");
+  const [selfColor, setSelfColor] = useState("#5865F2");
   const [rawScript, setRawScript] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -49,14 +39,17 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
 
     if (editData?.conversation) {
       const { conversation, dialogues } = editData;
+      const resolvedSelf = conversation.dev_name && conversation.dev_name !== "Developer" ? conversation.dev_name : "Rizal";
+
       setSlug(conversation.slug || "");
       setDescription(conversation.description || "");
-      setDevName(conversation.dev_name || "Developer");
-      setDevColor(conversation.dev_color || "#5865F2");
+      setSelfName(resolvedSelf);
+      setSelfColor(conversation.dev_color || "#5865F2");
 
       const formattedScript = (dialogues || [])
         .map((d) => {
-          const prefix = d.is_dev || d.sender === "DEV" ? "DEV" : d.sender_name || (d.sender === "A" ? conversation.char_a_name : conversation.char_b_name) || "Member";
+          const isRightSide = d.is_dev || d.sender === "DEV" || d.sender_name?.toUpperCase() === "RIZAL";
+          const prefix = isRightSide ? resolvedSelf : d.sender_name || (d.sender === "A" ? conversation.char_a_name : conversation.char_b_name) || "Member";
 
           if (d.msg_type === "sticker") {
             return `${prefix}: [sticker:${d.media_content || "wumpus-wave"}]`;
@@ -75,14 +68,15 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
     } else {
       setSlug("");
       setDescription("");
-      setDevName("Developer");
-      setDevColor("#5865F2");
+      setSelfName("Rizal");
+      setSelfColor("#5865F2");
       setRawScript(DEFAULT_GROUP_SCRIPT);
     }
   }, [isOpen, editData]);
 
-  // Parser Multi-Member + Developer + Media Tags
   const parsedDialogues = useMemo(() => {
+    const activeSelf = selfName.trim() || "Rizal";
+
     return rawScript
       .split("\n")
       .map((line) => line.trim())
@@ -95,19 +89,20 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
         const rawBody = line.slice(colonIdx + 1).trim();
         if (!rawSender || !rawBody) return null;
 
-        const isDev = ["DEV", "ME", "SAYA", "DEVELOPER"].includes(rawSender.toUpperCase());
-        const senderName = isDev ? devName.trim() || "Developer" : rawSender;
-        const senderColor = isDev ? devColor : getMemberColor(senderName);
+        const upper = rawSender.toUpperCase();
+        const isRight = upper === activeSelf.toUpperCase() || ["RIZAL", "DEV", "ME", "SAYA"].includes(upper);
 
-        // Deteksi tag media khusus: [sticker:...], [gif:...], [voice:...]
+        const senderName = isRight ? activeSelf : rawSender;
+        const senderColor = isRight ? selfColor : getMemberColor(senderName);
+
         const stickerMatch = rawBody.match(/^\[sticker:([^\]]+)\]$/i);
         if (stickerMatch) {
           return {
             step_order: idx + 1,
-            sender: isDev ? "DEV" : senderName,
+            sender: isRight ? "DEV" : senderName,
             sender_name: senderName,
             sender_color: senderColor,
-            is_dev: isDev,
+            is_dev: isRight,
             msg_type: "sticker",
             media_content: stickerMatch[1].trim(),
             message: `[Stiker: ${stickerMatch[1].trim()}]`,
@@ -119,10 +114,10 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
         if (gifMatch) {
           return {
             step_order: idx + 1,
-            sender: isDev ? "DEV" : senderName,
+            sender: isRight ? "DEV" : senderName,
             sender_name: senderName,
             sender_color: senderColor,
-            is_dev: isDev,
+            is_dev: isRight,
             msg_type: "gif",
             media_content: gifMatch[1].trim(),
             message: `[GIF: ${gifMatch[1].trim()}]`,
@@ -134,10 +129,10 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
         if (voiceMatch) {
           return {
             step_order: idx + 1,
-            sender: isDev ? "DEV" : senderName,
+            sender: isRight ? "DEV" : senderName,
             sender_name: senderName,
             sender_color: senderColor,
-            is_dev: isDev,
+            is_dev: isRight,
             msg_type: "voice",
             media_content: voiceMatch[1].trim(),
             message: `[Voice Note]`,
@@ -150,10 +145,10 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
 
         return {
           step_order: idx + 1,
-          sender: isDev ? "DEV" : senderName,
+          sender: isRight ? "DEV" : senderName,
           sender_name: senderName,
           sender_color: senderColor,
-          is_dev: isDev,
+          is_dev: isRight,
           msg_type: "text",
           media_content: null,
           message: mainText,
@@ -161,7 +156,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
         };
       })
       .filter(Boolean);
-  }, [rawScript, devName, devColor]);
+  }, [rawScript, selfName, selfColor]);
 
   if (!isOpen) return null;
 
@@ -191,16 +186,17 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
 
     setSubmitting(true);
     try {
+      const activeSelf = selfName.trim() || "Rizal";
       const firstMember = parsedDialogues.find((d) => !d.is_dev);
       const payload = {
         slug: cleanSlug,
         description: description.trim() || null,
-        dev_name: devName.trim() || "Developer",
-        dev_color: devColor,
+        dev_name: activeSelf,
+        dev_color: selfColor,
         char_a_name: firstMember?.sender_name || "Member 1",
         char_a_color: firstMember?.sender_color || "#23A55A",
-        char_b_name: devName.trim() || "Developer",
-        char_b_color: devColor,
+        char_b_name: activeSelf,
+        char_b_color: selfColor,
       };
 
       let savedConv;
@@ -250,12 +246,11 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
   return (
     <div onClick={onClose} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
       <div onClick={(e) => e.stopPropagation()} className="bg-[#313338] text-[#dbdee1] w-full max-w-2xl rounded-lg shadow-2xl border border-[#1f2023] flex flex-col max-h-[92vh]">
-        {/* Header Modal */}
         <div className="px-6 py-4 border-b border-[#232428] flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-[#f2f3f5]">{isEditMode ? `Edit Grup #${editData.conversation.slug}` : "Buat Grup Chat Baru"}</h2>
             <p className="text-xs text-[#949ba4]">
-              Gunakan <code className="text-white">DEV:</code> untuk obrolan kanan, dan nama bebas untuk member grup di kiri
+              Gunakan <code className="text-white">{selfName || "Rizal"}:</code> untuk obrolan sisi kanan, dan nama lain untuk member di sisi kiri
             </p>
           </div>
           <button onClick={onClose} className="text-[#949ba4] hover:text-white p-1 rounded">
@@ -263,57 +258,59 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
           </button>
         </div>
 
-        {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4">
           {errorMsg && <div className="bg-red-500/15 border border-red-500/40 text-red-300 text-xs px-3 py-2 rounded">{errorMsg}</div>}
 
-          {/* Nama Channel & Deskripsi */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold uppercase text-[#b5bac1] mb-1.5">Nama Channel Grup</label>
               <div className="flex items-center bg-[#1e1f22] rounded px-3 py-2">
                 <Hash size={16} className="text-[#949ba4] mr-1.5 shrink-0" />
-                <input type="text" placeholder="tongkrongan-dev" value={slug} onChange={(e) => setSlug(formatSlug(e.target.value))} className="bg-transparent text-sm text-white focus:outline-none w-full" required />
+                <input type="text" placeholder="fakta-unik-laut-dalam" value={slug} onChange={(e) => setSlug(formatSlug(e.target.value))} className="bg-transparent text-sm text-white focus:outline-none w-full" required />
               </div>
             </div>
 
             <div>
               <label className="block text-xs font-bold uppercase text-[#b5bac1] mb-1.5">Topik Grup</label>
-              <input type="text" placeholder="Misal: Diskusi rilis fitur baru" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full bg-[#1e1f22] rounded px-3 py-2 text-sm text-white focus:outline-none" />
+              <input
+                type="text"
+                placeholder="Misal: Bahas fakta unik & misteri bumi"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full bg-[#1e1f22] rounded px-3 py-2 text-sm text-white focus:outline-none"
+              />
             </div>
           </div>
 
-          {/* Profil Developer (Sisi Kanan) */}
+          {/* Profil Kamu (Sisi Kanan) */}
           <div className="bg-[#2b2d31] p-3 rounded-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="text-xs font-bold text-[#f2f3f5] flex items-center gap-1.5">
                 <UserCheck size={14} className="text-[#5865F2]" />
-                <span>Identitas Developer (Muncul di Sisi Kanan)</span>
+                <span>Identitas Kamu (Muncul di Sisi Kanan)</span>
               </div>
               <p className="text-[11px] text-[#949ba4]">
-                Ketik <code className="text-white">DEV: pesan</code> di naskah untuk berbicara dari sisi kanan
+                Ketik <code className="text-white">{selfName || "Rizal"}: pesan</code> di naskah untuk berbicara dari sisi kanan
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <input type="color" value={devColor} onChange={(e) => setDevColor(e.target.value)} className="w-8 h-8 rounded cursor-pointer bg-transparent border-0" />
-              <input type="text" value={devName} onChange={(e) => setDevName(e.target.value)} placeholder="Nama Developer" className="w-36 bg-[#1e1f22] rounded px-2.5 py-1.5 text-sm text-white focus:outline-none" />
+              <input type="color" value={selfColor} onChange={(e) => setSelfColor(e.target.value)} className="w-8 h-8 rounded cursor-pointer bg-transparent border-0" />
+              <input type="text" value={selfName} onChange={(e) => setSelfName(e.target.value)} placeholder="Rizal" className="w-36 bg-[#1e1f22] rounded px-2.5 py-1.5 text-sm text-white focus:outline-none" />
             </div>
           </div>
 
-          {/* Toolbar Sisip Cepat & Editor Naskah */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
               <label className="text-xs font-bold uppercase text-[#b5bac1]">Naskah Grup ({parsedDialogues.length} pesan)</label>
 
-              {/* Tombol Sisip Cepat */}
               <div className="flex flex-wrap gap-1">
-                <button type="button" onClick={() => appendLine("DEV: ")} className="text-[11px] bg-[#5865F2] hover:bg-[#4752c4] px-2 py-0.5 rounded text-white font-medium flex items-center gap-1">
-                  <UserCheck size={11} /> + DEV (Kanan)
+                <button type="button" onClick={() => appendLine(`${selfName || "Rizal"}: `)} className="text-[11px] bg-[#5865F2] hover:bg-[#4752c4] px-2 py-0.5 rounded text-white font-medium flex items-center gap-1">
+                  <UserCheck size={11} /> + {selfName || "Rizal"} (Kanan)
                 </button>
                 <button type="button" onClick={() => appendLine("Wumpus: ")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
                   <Users size={11} /> + Member
                 </button>
-                <button type="button" onClick={() => appendLine("DEV: [sticker:wumpus-wave]")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine(`${selfName || "Rizal"}: [sticker:wumpus-wave]`)} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
                   <Sticker size={11} /> Stiker
                 </button>
                 <button type="button" onClick={() => appendLine("Wumpus: [gif:party-time]")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
@@ -329,14 +326,8 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
             </div>
 
             <textarea rows={7} value={rawScript} onChange={(e) => setRawScript(e.target.value)} className="w-full bg-[#1e1f22] rounded p-3 text-sm font-mono text-[#dbdee1] focus:outline-none leading-relaxed" />
-            <p className="text-[11px] text-[#949ba4] mt-1">
-              Stiker tersedia: <code className="text-white">wumpus-wave</code>, <code className="text-white">gg</code>, <code className="text-white">ngakak</code>, <code className="text-white">kaget</code>,{" "}
-              <code className="text-white">mantap</code>, <code className="text-white">panik</code>. GIF tersedia: <code className="text-white">coding-ngebut</code>, <code className="text-white">party-time</code>,{" "}
-              <code className="text-white">mind-blown</code>, <code className="text-white">godzilla-roar</code> (atau tempel link URL `.gif`).
-            </p>
           </div>
 
-          {/* Live Preview Urutan Grup */}
           {parsedDialogues.length > 0 && (
             <div className="bg-[#2b2d31] rounded p-3 max-h-36 overflow-y-auto space-y-1.5 border border-[#1f2023]">
               <div className="text-[11px] font-bold uppercase text-[#949ba4] flex items-center gap-1">
@@ -353,7 +344,6 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
             </div>
           )}
 
-          {/* Footer Action */}
           <div className="pt-2 flex justify-end gap-3 border-t border-[#232428]">
             <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-[#dbdee1] hover:underline">
               Batal

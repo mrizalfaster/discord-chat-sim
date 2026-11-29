@@ -1,7 +1,6 @@
 import { Mic, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-// Koleksi Stiker Normal Khas Discord (Clean Flat Sticker Card)
 export const STICKER_PRESETS = {
   "wumpus-wave": {
     emoji: "👋",
@@ -41,10 +40,9 @@ export const STICKER_PRESETS = {
   },
 };
 
-// Koleksi GIF Animasi Bawaan
 export const GIF_PRESETS = {
   "coding-ngebut": {
-    title: "DEV MODE: ON",
+    title: "CODING MODE: ON",
     subtitle: "Ngoding santai tanpa error...",
     emojis: ["💻", "⚡", "🚀"],
     gradient: "from-[#1e1f22] to-[#2b2d31]",
@@ -69,7 +67,6 @@ export const GIF_PRESETS = {
   },
 };
 
-// Deteksi apakah pesan hanya berisi 1-3 emoji (diperbesar seperti di Discord)
 function isEmojiOnly(text) {
   if (!text) return false;
   const trimmed = text.trim();
@@ -77,7 +74,6 @@ function isEmojiOnly(text) {
   return emojiRegex.test(trimmed) && !/[a-zA-Z0-9]/.test(trimmed);
 }
 
-// Pemutar Voice Note Visual (Tanpa suara AI TTS)
 function VoiceMessagePlayer({ duration = "0:06", transcript = "" }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -121,13 +117,12 @@ function VoiceMessagePlayer({ duration = "0:06", transcript = "" }) {
   };
 
   return (
-    <div onClick={(e) => e.stopPropagation()} className="mt-1 inline-flex flex-col gap-1.5 bg-[#2b2d31] border border-[#3f4147] rounded-xl px-3 py-2.5 max-w-[310px] cursor-default">
+    <div onClick={(e) => e.stopPropagation()} className="mt-1 inline-flex flex-col gap-1.5 bg-[#2b2d31] border border-[#3f4147] rounded-xl px-3 py-2.5 max-w-[310px] cursor-default text-left">
       <div className="flex items-center gap-3">
         <button onClick={togglePlay} className="w-8 h-8 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white flex items-center justify-center shrink-0 transition">
           {isPlaying ? <Pause size={14} /> : <Play size={14} className="ml-0.5" />}
         </button>
 
-        {/* Waveform Bars */}
         <div className="flex items-center gap-[2.5px] h-7 flex-1">
           {bars.map((height, idx) => {
             const barPct = ((idx + 1) / bars.length) * 100;
@@ -149,10 +144,9 @@ function VoiceMessagePlayer({ duration = "0:06", transcript = "" }) {
   );
 }
 
-export default function RichMessageContent({ msg }) {
+export default function RichMessageContent({ msg, isRight = false }) {
   const type = msg.msg_type || "text";
 
-  // 1. RENDER STIKER NORMAL KHAS DISCORD
   if (type === "sticker") {
     const key = (msg.media_content || "wumpus-wave").toLowerCase();
     const sticker = STICKER_PRESETS[key] || {
@@ -176,7 +170,6 @@ export default function RichMessageContent({ msg }) {
     );
   }
 
-  // 2. RENDER GIF
   if (type === "gif") {
     const content = msg.media_content || "party-time";
     const isUrl = content.startsWith("http://") || content.startsWith("https://");
@@ -207,22 +200,19 @@ export default function RichMessageContent({ msg }) {
     );
   }
 
-  // 3. RENDER VOICE NOTE (TANPA SUARA AI)
   if (type === "voice") {
     const [dur, trans] = (msg.media_content || "0:05|").split("|");
     return <VoiceMessagePlayer duration={dur || "0:05"} transcript={trans || msg.message} />;
   }
 
-  // 4. RENDER EMOJI BESAR
   if (isEmojiOnly(msg.message)) {
     return <div className="text-[40px] leading-[1.15] py-0.5 select-none">{msg.message}</div>;
   }
 
-  // 5. RENDER TEKS NORMAL (RATA KIRI SERAGAM)
   return (
-    <div>
-      <p className="text-[#dbdee1] text-[15px] leading-[1.375rem] break-words max-w-[75ch] font-normal">{msg.message}</p>
-      {msg.sub_text && <div className="mt-1 pl-3 border-l-[3px] border-[#4e5058] text-[13.5px] text-[#b5bac1] max-w-[72ch]">{msg.sub_text}</div>}
+    <div className={isRight ? "text-right" : "text-left"}>
+      <p className="text-[#dbdee1] text-[15px] leading-[1.375rem] break-words max-w-[70ch] font-normal">{msg.message}</p>
+      {msg.sub_text && <div className={`mt-1 text-[13.5px] text-[#b5bac1] max-w-[68ch] ${isRight ? "pr-3 border-r-[3px] border-[#4e5058] ml-auto" : "pl-3 border-l-[3px] border-[#4e5058]"}`}>{msg.sub_text}</div>}
     </div>
   );
 }
