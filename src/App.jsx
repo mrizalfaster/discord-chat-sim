@@ -38,8 +38,11 @@ export default function App() {
   const [dialogues, setDialogues] = useState([]);
   const [visibleCount, setVisibleCount] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
+
+  // Drawer kiri (Channel) untuk mobile, dan Drawer kanan (Member) untuk mobile & desktop
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [showMemberList, setShowMemberList] = useState(true);
+  const [mobileMembersOpen, setMobileMembersOpen] = useState(false);
+  const [desktopMemberList, setDesktopMemberList] = useState(true);
   const [channelsExpanded, setChannelsExpanded] = useState(true);
   const [loading, setLoading] = useState(true);
   const [langMode, setLangMode] = useState("all");
@@ -108,7 +111,9 @@ export default function App() {
   }, [clearTypingTimer, dialogues.length, isMuted]);
 
   const handleNextMessage = useCallback(() => {
-    if (isModalOpen || visibleCount >= dialogues.length) return;
+    if (isModalOpen || sidebarOpen || mobileMembersOpen || visibleCount >= dialogues.length) {
+      return;
+    }
 
     if (isTyping) {
       revealNextImmediate();
@@ -119,7 +124,7 @@ export default function App() {
     typingTimeoutRef.current = setTimeout(() => {
       revealNextImmediate();
     }, 480);
-  }, [isModalOpen, visibleCount, dialogues.length, isTyping, revealNextImmediate]);
+  }, [isModalOpen, sidebarOpen, mobileMembersOpen, visibleCount, dialogues.length, isTyping, revealNextImmediate]);
 
   useEffect(() => {
     if (!isAutoPlay || isModalOpen) return;
@@ -176,6 +181,7 @@ export default function App() {
     e.stopPropagation();
     setIsAutoPlay(false);
     clearTypingTimer();
+    setSidebarOpen(false);
 
     const { data, error } = await supabase.from("dialogues").select("*").eq("conversation_id", conv.id).order("step_order", { ascending: true });
 
@@ -293,133 +299,189 @@ export default function App() {
     year: "numeric",
   });
 
+  // Komponen Isi Daftar Member (Dipakai bersama untuk Desktop Sidebar & Mobile Drawer)
+  const renderMemberItems = () => (
+    <div>
+      <h3 className="text-[11px] font-bold tracking-[0.02em] text-[#949ba4] uppercase mb-2 px-2">Online — {groupMembers.length + 1}</h3>
+      <div className="space-y-1">
+        <div className="flex items-center gap-3 px-2 py-1.5 rounded hover:bg-[#35373c]">
+          <div className="relative shrink-0">
+            <div style={{ backgroundColor: selfDisplayColor }} className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs">
+              {selfDisplayName.slice(0, 2).toUpperCase()}
+            </div>
+            <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#23a55a] border-[2.5px] border-[#2b2d31] rounded-full" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div style={{ color: selfDisplayColor }} className="text-sm font-medium truncate">
+              {selfDisplayName}
+            </div>
+            <div className="text-[11px] text-[#949ba4] truncate">Online</div>
+          </div>
+        </div>
+
+        {groupMembers.map((member) => (
+          <div key={member.name} className="flex items-center gap-3 px-2 py-1.5 rounded hover:bg-[#35373c]">
+            <div className="relative shrink-0">
+              <div style={{ backgroundColor: member.color }} className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs">
+                {member.name.slice(0, 2).toUpperCase()}
+              </div>
+              <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#23a55a] border-[2.5px] border-[#2b2d31] rounded-full" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div style={{ color: member.color }} className="text-sm font-medium truncate">
+                {member.name}
+              </div>
+              <div className="text-[11px] text-[#949ba4] truncate">Online</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#1e1f22] text-[#dbdee1] select-none">
-      {/* TOP WINDOW BAR */}
-      <div className="h-7 bg-[#1e1f22] flex items-center justify-center px-3 shrink-0 border-b border-[#18191c]">
+    <div className="flex flex-col h-[100dvh] w-screen overflow-hidden bg-[#1e1f22] text-[#dbdee1] select-none">
+      {/* TOP WINDOW BAR (Tampil di Tablet/Laptop) */}
+      <div className="hidden sm:flex h-7 bg-[#1e1f22] items-center justify-center px-3 shrink-0 border-b border-[#18191c]">
         <div className="flex items-center gap-1.5 text-xs font-medium text-[#949ba4]">
           <MessageSquare size={13} className="text-[#5865F2]" />
           <span>Scripted Group Chat — Discord Mode</span>
         </div>
       </div>
 
+      {/* BACKDROP GELAP UNTUK DRAWER MOBILE */}
+      {(sidebarOpen || mobileMembersOpen) && (
+        <div
+          onClick={() => {
+            setSidebarOpen(false);
+            setMobileMembersOpen(false);
+          }}
+          className="fixed inset-0 z-20 bg-black/60 lg:hidden"
+        />
+      )}
+
       {/* MAIN WORKSPACE */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* 1. SERVER RAIL PALING KIRI */}
-        <div className="hidden sm:flex flex-col items-center w-[72px] bg-[#1e1f22] py-2.5 gap-2 shrink-0">
-          <div className="relative flex items-center justify-center w-full">
-            <span className="absolute left-0 w-1 h-10 bg-white rounded-r-full" />
-            <div className="w-12 h-12 rounded-[16px] bg-[#5865F2] flex items-center justify-center text-white shadow-md cursor-pointer">
-              <MessageSquare size={22} className="fill-white" />
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
+        {/* 1. SERVER RAIL + CHANNEL SIDEBAR (Drawer di HP, Permanen di Desktop) */}
+        <div className={`${sidebarOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0 fixed md:static inset-y-0 left-0 z-30 flex h-full transition-transform duration-200 shrink-0`}>
+          {/* Server Rail Paling Kiri (Muncul di Desktop & di dalam Drawer HP) */}
+          <div className="flex flex-col items-center w-[68px] sm:w-[72px] bg-[#1e1f22] py-3 gap-2 shrink-0">
+            <div className="relative flex items-center justify-center w-full">
+              <span className="absolute left-0 w-1 h-10 bg-white rounded-r-full" />
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] bg-[#5865F2] flex items-center justify-center text-white shadow-md">
+                <MessageSquare size={22} className="fill-white" />
+              </div>
             </div>
+
+            <div className="w-8 h-[2px] bg-[#35363c] rounded-full my-0.5" />
+
+            <button
+              onClick={() => {
+                setSidebarOpen(false);
+                setEditData(null);
+                setIsModalOpen(true);
+              }}
+              title="Buat Grup Chat Baru"
+              className="w-11 h-11 sm:w-12 sm:h-12 rounded-[24px] hover:rounded-[16px] bg-[#313338] hover:bg-[#23a55a] text-[#23a55a] hover:text-white flex items-center justify-center transition-all duration-200"
+            >
+              <Plus size={22} />
+            </button>
           </div>
 
-          <div className="w-8 h-[2px] bg-[#35363c] rounded-full my-0.5" />
+          {/* Sidebar Channel List */}
+          <aside className="w-60 h-full bg-[#2b2d31] md:rounded-tl-[8px] flex flex-col overflow-hidden">
+            <div className="h-12 px-4 flex items-center justify-between border-b border-[#1f2023] shrink-0">
+              <span className="font-semibold text-[#f2f3f5] text-[15px] truncate">Scripted Community</span>
+              <button onClick={() => setSidebarOpen(false)} className="md:hidden text-[#949ba4] hover:text-[#dbdee1] p-1">
+                <X size={20} />
+              </button>
+              <ChevronDown size={18} className="hidden md:block text-[#b5bac1]" />
+            </div>
 
-          <button
-            onClick={() => {
-              setEditData(null);
-              setIsModalOpen(true);
-            }}
-            title="Buat Grup Chat Baru"
-            className="w-12 h-12 rounded-[24px] hover:rounded-[16px] bg-[#313338] hover:bg-[#23a55a] text-[#23a55a] hover:text-white flex items-center justify-center transition-all duration-200"
-          >
-            <Plus size={22} />
-          </button>
+            <div className="flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
+              <div className="px-1.5 pb-1 flex items-center justify-between text-[11px] font-bold tracking-[0.02em] text-[#949ba4] hover:text-[#dbdee1] uppercase">
+                <button onClick={() => setChannelsExpanded((prev) => !prev)} className="flex items-center gap-0.5 uppercase">
+                  <ChevronDown size={12} className={`transition-transform duration-150 ${channelsExpanded ? "" : "-rotate-90"}`} />
+                  <span>Group Channels</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    setEditData(null);
+                    setIsModalOpen(true);
+                  }}
+                  title="Buat Grup Baru"
+                  className="text-[#949ba4] hover:text-[#f2f3f5] transition p-1"
+                >
+                  <Plus size={16} />
+                </button>
+              </div>
+
+              {channelsExpanded && (
+                <>
+                  {loading ? (
+                    <p className="px-2 text-xs text-[#949ba4]">Memuat channel...</p>
+                  ) : conversations.length === 0 ? (
+                    <p className="px-2 text-xs text-[#949ba4]">Belum ada grup. Klik + di atas.</p>
+                  ) : (
+                    conversations.map((conv) => {
+                      const isSelected = activeConv?.id === conv.id;
+                      return (
+                        <div
+                          key={conv.id}
+                          onClick={() => {
+                            setActiveConv(conv);
+                            setSidebarOpen(false);
+                          }}
+                          className={`group w-full flex items-center justify-between px-2 py-2 sm:py-[6px] rounded-[4px] cursor-pointer transition-colors duration-75 ${
+                            isSelected ? "bg-[#404249] text-[#f2f3f5] font-medium" : "text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Hash size={18} className={`shrink-0 ${isSelected ? "text-[#dbdee1]" : "text-[#80848e]"}`} />
+                            <span className="truncate text-[15px] leading-5">{conv.slug}</span>
+                          </div>
+
+                          <div className="flex items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0">
+                            <button onClick={(e) => handleOpenEdit(e, conv)} title="Edit Grup" className="p-1.5 sm:p-1 rounded hover:bg-[#2b2d31] text-[#b5bac1] hover:text-[#f2f3f5]">
+                              <Pencil size={14} />
+                            </button>
+                            <button onClick={(e) => handleDeleteChannel(e, conv)} title="Hapus Grup" className="p-1.5 sm:p-1 rounded hover:bg-[#2b2d31] text-[#b5bac1] hover:text-[#f23f43]">
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* User Status Panel */}
+            <div className="h-[52px] bg-[#232428] px-2 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-[#35373c] min-w-0">
+                <div className="relative shrink-0">
+                  <div style={{ backgroundColor: selfDisplayColor }} className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white">
+                    {selfDisplayName.slice(0, 2).toUpperCase()}
+                  </div>
+                  <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#23a55a] border-[2.5px] border-[#232428] rounded-full" />
+                </div>
+                <div className="leading-tight truncate">
+                  <div className="text-[13px] font-semibold text-[#f2f3f5] truncate">{selfDisplayName}</div>
+                  <div className="text-[11px] text-[#949ba4]">Online</div>
+                </div>
+              </div>
+
+              <button onClick={() => setIsMuted(!isMuted)} title={isMuted ? "Nyalakan Suara Ping" : "Matikan Suara Ping"} className="p-2 rounded hover:bg-[#35373c] text-[#b5bac1] hover:text-[#f2f3f5] transition">
+                {isMuted ? <VolumeX size={18} className="text-[#f23f43]" /> : <Volume2 size={18} />}
+              </button>
+            </div>
+          </aside>
         </div>
 
-        {/* 2. SIDEBAR CHANNEL LIST */}
-        <aside className={`${sidebarOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0 fixed md:static z-30 w-60 h-full bg-[#2b2d31] md:rounded-tl-[8px] flex flex-col transition-transform duration-200 shrink-0 overflow-hidden`}>
-          <div className="h-12 px-4 flex items-center justify-between border-b border-[#1f2023] hover:bg-[#35373c] transition-colors cursor-pointer shrink-0">
-            <span className="font-semibold text-[#f2f3f5] text-[15px] truncate">Scripted Community</span>
-            <button onClick={() => setSidebarOpen(false)} className="md:hidden text-[#949ba4] hover:text-[#dbdee1]">
-              <X size={20} />
-            </button>
-            <ChevronDown size={18} className="hidden md:block text-[#b5bac1]" />
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
-            <div className="px-1.5 pb-1 flex items-center justify-between text-[11px] font-bold tracking-[0.02em] text-[#949ba4] hover:text-[#dbdee1] uppercase">
-              <button onClick={() => setChannelsExpanded((prev) => !prev)} className="flex items-center gap-0.5 uppercase">
-                <ChevronDown size={12} className={`transition-transform duration-150 ${channelsExpanded ? "" : "-rotate-90"}`} />
-                <span>Group Channels</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setEditData(null);
-                  setIsModalOpen(true);
-                }}
-                title="Buat Grup Baru"
-                className="text-[#949ba4] hover:text-[#f2f3f5] transition p-0.5"
-              >
-                <Plus size={15} />
-              </button>
-            </div>
-
-            {channelsExpanded && (
-              <>
-                {loading ? (
-                  <p className="px-2 text-xs text-[#949ba4]">Memuat channel...</p>
-                ) : conversations.length === 0 ? (
-                  <p className="px-2 text-xs text-[#949ba4]">Belum ada grup. Klik + di atas.</p>
-                ) : (
-                  conversations.map((conv) => {
-                    const isSelected = activeConv?.id === conv.id;
-                    return (
-                      <div
-                        key={conv.id}
-                        onClick={() => {
-                          setActiveConv(conv);
-                          setSidebarOpen(false);
-                        }}
-                        className={`group w-full flex items-center justify-between px-2 py-[6px] rounded-[4px] cursor-pointer transition-colors duration-75 ${
-                          isSelected ? "bg-[#404249] text-[#f2f3f5] font-medium" : "text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]"
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <Hash size={18} className={`shrink-0 ${isSelected ? "text-[#dbdee1]" : "text-[#80848e]"}`} />
-                          <span className="truncate text-[15px] leading-5">{conv.slug}</span>
-                        </div>
-
-                        <div className="flex items-center gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0">
-                          <button onClick={(e) => handleOpenEdit(e, conv)} title="Edit Grup" className="p-1 rounded hover:bg-[#2b2d31] text-[#b5bac1] hover:text-[#f2f3f5]">
-                            <Pencil size={13} />
-                          </button>
-                          <button onClick={(e) => handleDeleteChannel(e, conv)} title="Hapus Grup" className="p-1 rounded hover:bg-[#2b2d31] text-[#b5bac1] hover:text-[#f23f43]">
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </>
-            )}
-          </div>
-
-          {/* User Status Panel */}
-          <div className="h-[52px] bg-[#232428] px-2 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-[#35373c] cursor-pointer min-w-0">
-              <div className="relative shrink-0">
-                <div style={{ backgroundColor: selfDisplayColor }} className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white">
-                  {selfDisplayName.slice(0, 2).toUpperCase()}
-                </div>
-                <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#23a55a] border-[2.5px] border-[#232428] rounded-full" />
-              </div>
-              <div className="leading-tight truncate">
-                <div className="text-[13px] font-semibold text-[#f2f3f5] truncate">{selfDisplayName}</div>
-                <div className="text-[11px] text-[#949ba4]">Online</div>
-              </div>
-            </div>
-
-            <button onClick={() => setIsMuted(!isMuted)} title={isMuted ? "Nyalakan Suara Ping" : "Matikan Suara Ping"} className="p-1.5 rounded hover:bg-[#35373c] text-[#b5bac1] hover:text-[#f2f3f5] transition">
-              {isMuted ? <VolumeX size={18} className="text-[#f23f43]" /> : <Volume2 size={18} />}
-            </button>
-          </div>
-        </aside>
-
-        {/* 3. AREA CHAT GRUP UTAMA */}
+        {/* 2. AREA CHAT GRUP UTAMA */}
         <main
           onClick={() => {
             if (isAutoPlay) setIsAutoPlay(false);
@@ -427,19 +489,20 @@ export default function App() {
           }}
           className="flex-1 flex flex-col h-full bg-[#313338] cursor-pointer relative min-w-0"
         >
-          {/* Header Channel */}
-          <header className="h-12 px-4 flex items-center justify-between border-b border-[#1f2023] shrink-0 bg-[#313338] gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+          {/* Header Channel Utama */}
+          <header className="h-12 px-3 sm:px-4 flex items-center justify-between border-b border-[#1f2023] shrink-0 bg-[#313338] gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <button
                 onClick={(e) => {
                   e.stopPropagation();
                   setSidebarOpen(true);
                 }}
-                className="md:hidden mr-1 text-[#b5bac1] hover:text-[#f2f3f5]"
+                aria-label="Buka Daftar Channel"
+                className="md:hidden p-1.5 -ml-1 text-[#b5bac1] hover:text-[#f2f3f5]"
               >
                 <Menu size={22} />
               </button>
-              <Hash size={22} className="text-[#80848e] shrink-0" />
+              <Hash size={20} className="text-[#80848e] shrink-0" />
               <h1 className="font-semibold text-[#f2f3f5] text-[15px] truncate">{activeConv?.slug || "general"}</h1>
               {activeConv?.description && (
                 <>
@@ -449,10 +512,10 @@ export default function App() {
               )}
             </div>
 
-            {/* Kontrol Bahasa 3 Lapis + Auto-Play + Restart */}
+            {/* Kontrol Desktop + Tombol Aksi Mobile */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {/* Switcher Mode Tampilan Bahasa */}
-              <div onClick={(e) => e.stopPropagation()} className="hidden sm:flex items-center bg-[#2b2d31] rounded-[4px] p-0.5 border border-[#1f2023]" title="Ubah tampilan lapisan bahasa">
+              {/* Switcher Mode Bahasa (Desktop/Tablet) */}
+              <div onClick={(e) => e.stopPropagation()} className="hidden md:flex items-center bg-[#2b2d31] rounded-[4px] p-0.5 border border-[#1f2023]">
                 <Languages size={13} className="text-[#949ba4] mx-1.5 shrink-0" />
                 {LANG_MODES.map((m) => (
                   <button
@@ -465,23 +528,18 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="flex items-center bg-[#2b2d31] rounded-[4px] overflow-hidden border border-[#1f2023]">
+              {/* Auto-Play & Speed (Desktop/Tablet) */}
+              <div className="hidden sm:flex items-center bg-[#2b2d31] rounded-[4px] overflow-hidden border border-[#1f2023]">
                 <button
                   onClick={toggleAutoPlay}
                   disabled={dialogues.length === 0}
-                  title={isAutoPlay ? "Jeda Auto-Play" : "Putar Otomatis"}
                   className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium transition-colors ${isAutoPlay ? "bg-[#23a55a] text-white" : "hover:bg-[#35373c] text-[#dbdee1]"}`}
                 >
                   {isAutoPlay ? <Pause size={12} /> : <Play size={12} />}
                   <span>{isAutoPlay ? "Auto ON" : "Auto"}</span>
                 </button>
 
-                <button
-                  onClick={(e) => changeSpeed(e, -1)}
-                  disabled={speedIndex === 0}
-                  title="Perlambat"
-                  className="px-1.5 py-1 border-l border-[#1f2023] text-[#b5bac1] hover:text-[#f2f3f5] hover:bg-[#35373c] disabled:opacity-30 transition"
-                >
+                <button onClick={(e) => changeSpeed(e, -1)} disabled={speedIndex === 0} className="px-1.5 py-1 border-l border-[#1f2023] text-[#b5bac1] hover:text-[#f2f3f5] hover:bg-[#35373c] disabled:opacity-30 transition">
                   <Minus size={12} />
                 </button>
 
@@ -490,51 +548,103 @@ export default function App() {
                 <button
                   onClick={(e) => changeSpeed(e, 1)}
                   disabled={speedIndex === SPEED_OPTIONS.length - 1}
-                  title="Percepat"
                   className="px-1.5 py-1 border-l border-[#1f2023] text-[#b5bac1] hover:text-[#f2f3f5] hover:bg-[#35373c] disabled:opacity-30 transition"
                 >
                   <Plus size={12} />
                 </button>
               </div>
 
-              <span className="text-xs font-mono bg-[#2b2d31] border border-[#1f2023] px-2 py-1 rounded-[4px] text-[#b5bac1]">
+              {/* Counter Progress (Desktop/Tablet) */}
+              <span className="hidden sm:inline-block text-xs font-mono bg-[#2b2d31] border border-[#1f2023] px-2 py-1 rounded-[4px] text-[#b5bac1]">
                 {visibleCount}/{dialogues.length}
               </span>
 
-              <button onClick={handleRestart} title="Ulangi dari awal" className="p-1.5 rounded-[4px] hover:bg-[#35373c] text-[#b5bac1] hover:text-[#f2f3f5] transition">
-                <RotateCcw size={16} />
-              </button>
-
+              {/* Tombol Buat Grup Cepat di Mobile */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  setShowMemberList((prev) => !prev);
+                  setEditData(null);
+                  setIsModalOpen(true);
                 }}
-                title="Tampilkan / Sembunyikan Member Grup"
-                className={`hidden lg:flex p-1.5 rounded-[4px] transition ${showMemberList ? "text-[#f2f3f5] bg-[#35373c]" : "text-[#949ba4] hover:text-[#dbdee1]"}`}
+                title="Buat Grup Baru"
+                className="md:hidden p-1.5 rounded-[4px] hover:bg-[#35373c] text-[#23a55a]"
               >
-                <Users size={17} />
+                <Plus size={18} />
+              </button>
+
+              {/* Tombol Restart (Semua Layar) */}
+              <button onClick={handleRestart} title="Ulangi dari awal" className="p-1.5 rounded-[4px] hover:bg-[#35373c] text-[#b5bac1] hover:text-[#f2f3f5] transition">
+                <RotateCcw size={17} />
+              </button>
+
+              {/* Tombol Toggle Daftar Member (Sekarang Aktif di HP, Tablet, & Desktop) */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (window.innerWidth < 1024) {
+                    setMobileMembersOpen((prev) => !prev);
+                  } else {
+                    setDesktopMemberList((prev) => !prev);
+                  }
+                }}
+                title="Anggota Grup"
+                className={`p-1.5 rounded-[4px] transition ${desktopMemberList || mobileMembersOpen ? "text-[#f2f3f5] bg-[#35373c]" : "text-[#949ba4] hover:text-[#dbdee1]"}`}
+              >
+                <Users size={18} />
               </button>
             </div>
           </header>
 
+          {/* SUB-HEADER KHUSUS HP (< 768px): Semua Kontrol Bahasa, Auto-Play, Speed & Progress */}
+          <div onClick={(e) => e.stopPropagation()} className="flex md:hidden items-center justify-between gap-2 px-3 py-1.5 bg-[#2b2d31] border-b border-[#1f2023] overflow-x-auto shrink-0">
+            {/* Pilihan Mode Bahasa 3 Lapis */}
+            <div className="flex items-center bg-[#1e1f22] rounded-[4px] p-0.5 shrink-0">
+              {LANG_MODES.map((m) => (
+                <button key={m.id} onClick={() => setLangMode(m.id)} className={`px-2 py-1 rounded-[3px] text-[11px] font-medium whitespace-nowrap transition-colors ${langMode === m.id ? "bg-[#5865F2] text-white" : "text-[#949ba4]"}`}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Auto-Play, Speed, & Progress di HP */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center bg-[#1e1f22] rounded-[4px] overflow-hidden">
+                <button onClick={toggleAutoPlay} disabled={dialogues.length === 0} className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium ${isAutoPlay ? "bg-[#23a55a] text-white" : "text-[#dbdee1]"}`}>
+                  {isAutoPlay ? <Pause size={11} /> : <Play size={11} />}
+                  <span>{isAutoPlay ? "ON" : "Auto"}</span>
+                </button>
+                <button onClick={(e) => changeSpeed(e, -1)} disabled={speedIndex === 0} className="px-1.5 py-1 border-l border-[#2b2d31] text-[#b5bac1] disabled:opacity-30">
+                  <Minus size={11} />
+                </button>
+                <span className="px-1 text-[11px] font-mono text-[#dbdee1]">{autoSpeed}x</span>
+                <button onClick={(e) => changeSpeed(e, 1)} disabled={speedIndex === SPEED_OPTIONS.length - 1} className="px-1.5 py-1 border-l border-[#2b2d31] text-[#b5bac1] disabled:opacity-30">
+                  <Plus size={11} />
+                </button>
+              </div>
+
+              <span className="text-[11px] font-mono bg-[#1e1f22] px-2 py-1 rounded-[4px] text-[#b5bac1]">
+                {visibleCount}/{dialogues.length}
+              </span>
+            </div>
+          </div>
+
           {/* FEED PESAN GRUP */}
-          <div ref={scrollContainerRef} className="chat-scroll-area flex-1 overflow-y-auto pt-5 pb-3">
+          <div ref={scrollContainerRef} className="chat-scroll-area flex-1 overflow-y-auto pt-4 sm:pt-5 pb-3">
             {activeConv && (
-              <div className="px-4 mb-4">
-                <div className="w-[68px] h-[68px] rounded-full bg-[#41434a] flex items-center justify-center mb-3">
-                  <Hash size={40} className="text-white" />
+              <div className="px-3 sm:px-4 mb-4">
+                <div className="w-14 h-14 sm:w-[68px] sm:h-[68px] rounded-full bg-[#41434a] flex items-center justify-center mb-3">
+                  <Hash size={32} className="text-white sm:w-10 sm:h-10" />
                 </div>
-                <h2 className="text-[28px] font-bold text-[#f2f3f5] leading-tight">Welcome to #{activeConv.slug}!</h2>
-                <p className="text-[14.5px] text-[#949ba4] mt-1 max-w-[75ch]">
+                <h2 className="text-2xl sm:text-[28px] font-bold text-[#f2f3f5] leading-tight break-words">Welcome to #{activeConv.slug}!</h2>
+                <p className="text-[13.5px] sm:text-[14.5px] text-[#949ba4] mt-1 max-w-[75ch]">
                   Ini adalah awal obrolan grup <span className="text-[#dbdee1] font-medium">#{activeConv.slug}</span> bersama{" "}
                   <span style={{ color: selfDisplayColor }} className="font-semibold">
                     {selfDisplayName}
                   </span>{" "}
-                  dan {groupMembers.length} anggota lainnya. Klik di mana saja untuk memunculkan pesan.
+                  dan {groupMembers.length} anggota lainnya. Tap layar untuk memunculkan pesan.
                 </p>
 
-                <div className="flex items-center gap-2 mt-5">
+                <div className="flex items-center gap-2 mt-4 sm:mt-5">
                   <div className="flex-1 h-[1px] bg-[#3f4147]" />
                   <span className="text-[11px] font-semibold text-[#949ba4] px-1">{todayLabel}</span>
                   <div className="flex-1 h-[1px] bg-[#3f4147]" />
@@ -550,17 +660,17 @@ export default function App() {
                 const prevInfo = prevMsg ? resolveSenderInfo(prevMsg) : null;
                 const isGrouped = prevInfo && prevInfo.name === senderInfo.name && prevInfo.isRight === senderInfo.isRight;
 
-                // SISI KANAN: RIZAL (TANPA GELEMBUNG, TANPA BADGE)
+                // SISI KANAN: RIZAL
                 if (senderInfo.isRight) {
                   return (
-                    <div key={msg.id} className={`animate-discord-msg group flex justify-end px-4 py-[3px] hover:bg-[#2e3035] ${isGrouped ? "mt-[2px]" : "mt-[18px] pt-[2px]"}`}>
-                      <div className="flex items-start flex-row-reverse gap-4 max-w-[88%] sm:max-w-[76%]">
+                    <div key={msg.id} className={`animate-discord-msg group flex justify-end px-3 sm:px-4 py-[3px] hover:bg-[#2e3035] ${isGrouped ? "mt-[2px]" : "mt-[16px] pt-[2px]"}`}>
+                      <div className="flex items-start flex-row-reverse gap-3 sm:gap-4 max-w-[92%] sm:max-w-[76%]">
                         {isGrouped ? (
-                          <div className="w-10 shrink-0 flex items-center justify-start pl-0.5 pt-[3px]">
+                          <div className="w-9 sm:w-10 shrink-0 flex items-center justify-start pl-0.5 pt-[3px]">
                             <span className="text-[10px] text-transparent group-hover:text-[#949ba4] select-none whitespace-nowrap">{formatShortTime(msg.step_order)}</span>
                           </div>
                         ) : (
-                          <div style={{ backgroundColor: senderInfo.color }} className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold text-sm shrink-0 mt-0.5">
+                          <div style={{ backgroundColor: senderInfo.color }} className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white font-semibold text-xs sm:text-sm shrink-0 mt-0.5">
                             {senderInfo.name.slice(0, 2).toUpperCase()}
                           </div>
                         )}
@@ -571,7 +681,7 @@ export default function App() {
                               <span style={{ color: senderInfo.color }} className="font-medium text-[15px] hover:underline">
                                 {senderInfo.name}
                               </span>
-                              <span className="text-[11px] text-[#949ba4]">{formatStepTimestamp(msg.step_order)}</span>
+                              <span className="text-[10px] sm:text-[11px] text-[#949ba4]">{formatStepTimestamp(msg.step_order)}</span>
                             </div>
                           )}
 
@@ -584,13 +694,13 @@ export default function App() {
 
                 // SISI KIRI: MEMBER GRUP
                 return (
-                  <div key={msg.id} className={`animate-discord-msg group relative flex items-start gap-4 px-4 py-[3px] hover:bg-[#2e3035] ${isGrouped ? "mt-[2px]" : "mt-[18px] pt-[2px]"}`}>
+                  <div key={msg.id} className={`animate-discord-msg group relative flex items-start gap-3 sm:gap-4 px-3 sm:px-4 py-[3px] hover:bg-[#2e3035] ${isGrouped ? "mt-[2px]" : "mt-[16px] pt-[2px]"}`}>
                     {isGrouped ? (
-                      <div className="w-10 shrink-0 flex items-center justify-end pr-0.5 pt-[3px]">
+                      <div className="w-9 sm:w-10 shrink-0 flex items-center justify-end pr-0.5 pt-[3px]">
                         <span className="text-[10px] text-transparent group-hover:text-[#949ba4] select-none whitespace-nowrap">{formatShortTime(msg.step_order)}</span>
                       </div>
                     ) : (
-                      <div style={{ backgroundColor: senderInfo.color }} className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold text-sm shrink-0 mt-0.5">
+                      <div style={{ backgroundColor: senderInfo.color }} className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white font-semibold text-xs sm:text-sm shrink-0 mt-0.5">
                         {senderInfo.name.slice(0, 2).toUpperCase()}
                       </div>
                     )}
@@ -601,7 +711,7 @@ export default function App() {
                           <span style={{ color: senderInfo.color }} className="font-medium text-[15px] hover:underline">
                             {senderInfo.name}
                           </span>
-                          <span className="text-[11px] text-[#949ba4]">{formatStepTimestamp(msg.step_order)}</span>
+                          <span className="text-[10px] sm:text-[11px] text-[#949ba4]">{formatStepTimestamp(msg.step_order)}</span>
                         </div>
                       )}
 
@@ -614,7 +724,7 @@ export default function App() {
           </div>
 
           {/* Indikator Mengetik */}
-          <div className={`h-6 px-4 flex items-center shrink-0 ${nextSenderInfo?.isRight ? "justify-end" : "justify-start"}`}>
+          <div className={`h-6 px-3 sm:px-4 flex items-center shrink-0 ${nextSenderInfo?.isRight ? "justify-end" : "justify-start"}`}>
             {isTyping && nextSenderInfo && (
               <div className={`animate-discord-msg flex items-center gap-2 text-xs text-[#dbdee1] ${nextSenderInfo.isRight ? "flex-row-reverse" : "flex-row"}`}>
                 <span className="flex items-center gap-[3px] pt-0.5">
@@ -633,28 +743,26 @@ export default function App() {
           </div>
 
           {/* Bottom Message Input Bar */}
-          <div className="px-4 pb-5 pt-0.5 shrink-0">
-            <div className="bg-[#383a40] rounded-[8px] px-4 py-2.5 flex items-center justify-between text-[15px] text-[#80848e]">
+          <div className="px-3 sm:px-4 pb-3 sm:pb-5 pt-0.5 shrink-0">
+            <div className="bg-[#383a40] rounded-[8px] px-3 sm:px-4 py-2.5 flex items-center justify-between text-[14px] sm:text-[15px] text-[#80848e]">
               {isFinished ? (
-                <div className="flex items-center justify-between w-full">
-                  <span className="text-[#23a55a] text-sm font-medium">✓ Semua obrolan grup di #{activeConv?.slug} sudah tampil.</span>
-                  <button onClick={handleRestart} className="bg-[#5865F2] hover:bg-[#4752c4] text-white px-3 py-1 rounded-[4px] text-xs font-medium transition">
+                <div className="flex items-center justify-between w-full gap-2">
+                  <span className="text-[#23a55a] text-xs sm:text-sm font-medium truncate">✓ Obrolan di #{activeConv?.slug} selesai.</span>
+                  <button onClick={handleRestart} className="bg-[#5865F2] hover:bg-[#4752c4] text-white px-3 py-1 rounded-[4px] text-xs font-medium shrink-0 transition">
                     Baca Ulang
                   </button>
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
                     <div className="w-6 h-6 rounded-full bg-[#b5bac1] text-[#313338] flex items-center justify-center shrink-0">
                       <Plus size={15} strokeWidth={3} />
                     </div>
-                    <span className="truncate text-[#80848e] text-[14.5px]">
-                      {isAutoPlay ? `Auto-Play ${autoSpeed}x aktif di #${activeConv?.slug || "general"}...` : `Klik di mana saja untuk pesan berikutnya di #${activeConv?.slug || "general"}`}
-                    </span>
+                    <span className="truncate text-[#80848e] text-[13.5px] sm:text-[14.5px]">{isAutoPlay ? `Auto-Play ${autoSpeed}x aktif...` : `Tap layar untuk pesan berikutnya di #${activeConv?.slug || "general"}`}</span>
                   </div>
 
                   <div className="flex items-center gap-3 text-[#b5bac1] shrink-0 ml-2">
-                    <span className="text-[11px] font-mono bg-[#2b2d31] px-2 py-0.5 rounded-[4px] text-[#949ba4]">{isAutoPlay ? `AUTO ${autoSpeed}x` : "SPACE / TAP"}</span>
+                    <span className="text-[10px] sm:text-[11px] font-mono bg-[#2b2d31] px-2 py-0.5 rounded-[4px] text-[#949ba4]">{isAutoPlay ? `AUTO ${autoSpeed}x` : "TAP / SPACE"}</span>
                     <Gift size={20} className="hidden sm:block hover:text-[#dbdee1]" />
                     <Sticker size={20} className="hidden sm:block hover:text-[#dbdee1]" />
                     <Smile size={20} className="hidden sm:block hover:text-[#dbdee1]" />
@@ -665,46 +773,19 @@ export default function App() {
           </div>
         </main>
 
-        {/* 4. PANEL KANAN: DAFTAR ANGGOTA GRUP */}
-        {showMemberList && activeConv && (
-          <aside className="hidden lg:flex flex-col w-60 bg-[#2b2d31] border-l border-[#1f2023] p-4 overflow-y-auto shrink-0">
-            <div>
-              <h3 className="text-[11px] font-bold tracking-[0.02em] text-[#949ba4] uppercase mb-2 px-2">Online — {groupMembers.length + 1}</h3>
+        {/* 3. PANEL KANAN DESKTOP (Laptop/PC) */}
+        {desktopMemberList && activeConv && <aside className="hidden lg:flex flex-col w-60 bg-[#2b2d31] border-l border-[#1f2023] p-4 overflow-y-auto shrink-0">{renderMemberItems()}</aside>}
 
-              <div className="space-y-1">
-                <div className="flex items-center gap-3 px-2 py-1.5 rounded hover:bg-[#35373c] cursor-pointer">
-                  <div className="relative shrink-0">
-                    <div style={{ backgroundColor: selfDisplayColor }} className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs">
-                      {selfDisplayName.slice(0, 2).toUpperCase()}
-                    </div>
-                    <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#23a55a] border-[2.5px] border-[#2b2d31] rounded-full" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div style={{ color: selfDisplayColor }} className="text-sm font-medium truncate">
-                      {selfDisplayName}
-                    </div>
-                    <div className="text-[11px] text-[#949ba4] truncate">Online</div>
-                  </div>
-                </div>
-
-                {groupMembers.map((member) => (
-                  <div key={member.name} className="flex items-center gap-3 px-2 py-1.5 rounded hover:bg-[#35373c] cursor-pointer">
-                    <div className="relative shrink-0">
-                      <div style={{ backgroundColor: member.color }} className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs">
-                        {member.name.slice(0, 2).toUpperCase()}
-                      </div>
-                      <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#23a55a] border-[2.5px] border-[#2b2d31] rounded-full" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div style={{ color: member.color }} className="text-sm font-medium truncate">
-                        {member.name}
-                      </div>
-                      <div className="text-[11px] text-[#949ba4] truncate">Online</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+        {/* 4. DRAWER KANAN MOBILE & TABLET (< 1024px) */}
+        {activeConv && (
+          <aside className={`${mobileMembersOpen ? "translate-x-0" : "translate-x-full"} lg:hidden fixed inset-y-0 right-0 z-30 w-64 bg-[#2b2d31] border-l border-[#1f2023] flex flex-col transition-transform duration-200`}>
+            <div className="h-12 px-4 flex items-center justify-between border-b border-[#1f2023] shrink-0">
+              <span className="font-semibold text-sm text-[#f2f3f5]">Anggota Grup</span>
+              <button onClick={() => setMobileMembersOpen(false)} className="text-[#949ba4] hover:text-white p-1">
+                <X size={18} />
+              </button>
             </div>
+            <div className="flex-1 overflow-y-auto p-3">{renderMemberItems()}</div>
           </aside>
         )}
       </div>

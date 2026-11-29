@@ -277,21 +277,21 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div onClick={(e) => e.stopPropagation()} className="bg-[#313338] text-[#dbdee1] w-full max-w-2xl rounded-lg shadow-2xl border border-[#1f2023] flex flex-col max-h-[92vh]">
-        <div className="px-6 py-4 border-b border-[#232428] flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-[#f2f3f5]">{isEditMode ? `Edit Grup #${editData.conversation.slug}` : "Buat Grup Chat Baru"}</h2>
-            <p className="text-xs text-[#949ba4]">
+    <div onClick={onClose} className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div onClick={(e) => e.stopPropagation()} className="bg-[#313338] text-[#dbdee1] w-full max-w-2xl rounded-t-2xl sm:rounded-lg shadow-2xl border border-[#1f2023] flex flex-col max-h-[92dvh]">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#232428] flex items-center justify-between shrink-0">
+          <div className="min-w-0 pr-2">
+            <h2 className="text-base sm:text-lg font-bold text-[#f2f3f5] truncate">{isEditMode ? `Edit Grup #${editData.conversation.slug}` : "Buat Grup Chat Baru"}</h2>
+            <p className="text-[11px] sm:text-xs text-[#949ba4] truncate">
               Format 3 Lapis: <code className="text-white">Nama: Jepang | Romaji | Indo | Inggris</code>
             </p>
           </div>
-          <button onClick={onClose} className="text-[#949ba4] hover:text-white p-1 rounded">
+          <button onClick={onClose} className="text-[#949ba4] hover:text-white p-1.5 rounded shrink-0">
             <X size={20} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 overflow-y-auto space-y-4">
           {errorMsg && <div className="bg-red-500/15 border border-red-500/40 text-red-300 text-xs px-3 py-2 rounded">{errorMsg}</div>}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -327,7 +327,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <input type="color" value={selfColor} onChange={(e) => setSelfColor(e.target.value)} className="w-8 h-8 rounded cursor-pointer bg-transparent border-0" />
-              <input type="text" value={selfName} onChange={(e) => setSelfName(e.target.value)} placeholder="Rizal" className="w-36 bg-[#1e1f22] rounded px-2.5 py-1.5 text-sm text-white focus:outline-none" />
+              <input type="text" value={selfName} onChange={(e) => setSelfName(e.target.value)} placeholder="Rizal" className="w-full sm:w-36 bg-[#1e1f22] rounded px-2.5 py-1.5 text-sm text-white focus:outline-none" />
             </div>
           </div>
 
@@ -335,37 +335,37 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData 
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
               <label className="text-xs font-bold uppercase text-[#b5bac1]">Naskah Grup ({parsedDialogues.length} pesan)</label>
 
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={() => appendLine(`${selfName || "Rizal"}: 日本語 | Romaji | Arti Indo | English`)}
-                  className="text-[11px] bg-[#5865F2] hover:bg-[#4752c4] px-2 py-0.5 rounded text-white font-medium flex items-center gap-1"
+                  className="text-[11px] bg-[#5865F2] hover:bg-[#4752c4] px-2.5 py-1 rounded text-white font-medium flex items-center gap-1"
                 >
                   <Languages size={11} /> + 3 Lapis JP
                 </button>
-                <button type="button" onClick={() => appendLine("Kenji: ")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine("Kenji: ")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2.5 py-1 rounded text-[#dbdee1] flex items-center gap-1">
                   <Users size={11} /> + Member
                 </button>
-                <button type="button" onClick={() => appendLine(`${selfName || "Rizal"}: [sticker:mantap]`)} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine(`${selfName || "Rizal"}: [sticker:mantap]`)} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2.5 py-1 rounded text-[#dbdee1] flex items-center gap-1">
                   <Sticker size={11} /> Stiker
                 </button>
-                <button type="button" onClick={() => appendLine("Aoi: [gif:party-time]")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine("Aoi: [gif:party-time]")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2.5 py-1 rounded text-[#dbdee1] flex items-center gap-1">
                   <Film size={11} /> GIF
                 </button>
-                <button type="button" onClick={() => appendLine("Haruka: [voice:0:05|お疲れ様でした！]")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine("Haruka: [voice:0:05|お疲れ様でした！]")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2.5 py-1 rounded text-[#dbdee1] flex items-center gap-1">
                   <Mic size={11} /> Voice
                 </button>
-                <button type="button" onClick={() => appendLine("Kenji: 😂🔥")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2 py-0.5 rounded text-[#dbdee1] flex items-center gap-1">
+                <button type="button" onClick={() => appendLine("Kenji: 😂🔥")} className="text-[11px] bg-[#2b2d31] hover:bg-[#404249] px-2.5 py-1 rounded text-[#dbdee1] flex items-center gap-1">
                   <Smile size={11} /> Emot
                 </button>
               </div>
             </div>
 
-            <textarea rows={7} value={rawScript} onChange={(e) => setRawScript(e.target.value)} className="w-full bg-[#1e1f22] rounded p-3 text-sm font-mono text-[#dbdee1] focus:outline-none leading-relaxed" />
+            <textarea rows={6} value={rawScript} onChange={(e) => setRawScript(e.target.value)} className="w-full bg-[#1e1f22] rounded p-3 text-xs sm:text-sm font-mono text-[#dbdee1] focus:outline-none leading-relaxed" />
           </div>
 
           {parsedDialogues.length > 0 && (
-            <div className="bg-[#2b2d31] rounded p-3 max-h-40 overflow-y-auto space-y-2 border border-[#1f2023]">
+            <div className="bg-[#2b2d31] rounded p-3 max-h-36 overflow-y-auto space-y-2 border border-[#1f2023]">
               <div className="text-[11px] font-bold uppercase text-[#949ba4] flex items-center gap-1">
                 <Sparkles size={12} className="text-[#5865F2]" /> Preview 3 Lapis
               </div>
