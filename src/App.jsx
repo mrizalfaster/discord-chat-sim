@@ -1,4 +1,4 @@
-import { Hash, Menu, Play, Plus, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
+import { Hash, Menu, Pause, Play, Plus, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import CreateChannelModal from "./components/CreateChannelModal";
 import { supabase } from "./lib/supabase";
@@ -14,7 +14,21 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  // State baru untuk Typing Indicator & Auto-Play
+  const [isTyping, setIsTyping] = useState(false);
+  const [isAutoPlay, setIsAutoPlay] = useState(false);
+
   const chatEndRef = useRef(null);
+  const typingTimeoutRef = useRef(null);
+
+  // Helper untuk membersihkan timer ketik yang sedang berjalan
+  const clearTypingTimer = useCallback(() => {
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+    }
+    setIsTyping(false);
+  }, []);
 
   // 1. Ambil daftar percakapan (Text Channels) dari Supabase
   useEffect(() => {
@@ -37,6 +51,9 @@ export default function App() {
   useEffect(() => {
     if (!activeConv) return;
 
+    clearTypingTimer();
+    setIsAutoPlay(false);
+
     const fetchDialogues = async () => {
       const { data, error } = await supabase.from("dialogues").select("*").eq("conversation_id", activeConv.id).order("step_order", { ascending: true });
 
@@ -49,33 +66,90 @@ export default function App() {
     };
 
     fetchDialogues();
-  }, [activeConv]);
+  }, [activeConv, clearTypingTimer]);
 
-  // 3. Munculkan dialog berikutnya + bunyikan ping Discord
+  // Fungsi memunculkan 1 pesan secara langsung + bunyi ping
+  const revealNextImmediate = useCallback(() => {
+    clearTypingTimer();
+    setVisibleCount((prev) => {
+      if (prev < dialogues.length) {
+        playDiscordPing(isMuted);
+        return prev + 1;
+      }
+      return prev;
+    });
+  }, [clearTypingTimer, dialogues.length, isMuted]);
+
+  // 3. Handler klik manual: tampilkan animasi mengetik dulu, atau skip jika diklik cepat
   const handleNextMessage = useCallback(() => {
-    if (isModalOpen) return;
-    if (visibleCount < dialogues.length) {
-      setVisibleCount((prev) => prev + 1);
-      playDiscordPing(isMuted);
+    if (isModalOpen || visibleCount >= dialogues.length) return;
+
+    // Jika sedang animasi mengetik dan user klik lagi, langsung munculkan pesannya
+    if (isTyping) {
+      revealNextImmediate();
+      return;
     }
-  }, [visibleCount, dialogues.length, isMuted, isModalOpen]);
+
+    setIsTyping(true);
+    typingTimeoutRef.current = setTimeout(() => {
+      revealNextImmediate();
+    }, 650);
+  }, [isModalOpen, visibleCount, dialogues.length, isTyping, revealNextImmediate]);
+
+  // 4. Efek Loop untuk Mode Auto-Play
+  useEffect(() => {
+    if (!isAutoPlay || isModalOpen) return;
+
+    if (visibleCount >= dialogues.length) {
+      setIsAutoPlay(false);
+      clearTypingTimer();
+      return;
+    }
+
+    // Jeda baca pesan sebelumnya (1.1 detik), lalu animasi mengetik (0.8 detik)
+    const readDelay = visibleCount === 0 ? 200 : 1100;
+    const startTypingTimer = setTimeout(() => {
+      setIsTyping(true);
+      typingTimeoutRef.current = setTimeout(() => {
+        revealNextImmediate();
+      }, 800);
+    }, readDelay);
+
+    return () => {
+      clearTimeout(startTypingTimer);
+      clearTypingTimer();
+    };
+  }, [isAutoPlay, isModalOpen, visibleCount, dialogues.length, revealNextImmediate, clearTypingTimer]);
 
   const handleRestart = (e) => {
     e.stopPropagation();
+    clearTypingTimer();
+    setIsAutoPlay(false);
     setVisibleCount(0);
+  };
+
+  const toggleAutoPlay = (e) => {
+    e.stopPropagation();
+    if (visibleCount >= dialogues.length) {
+      setVisibleCount(0);
+      setIsAutoPlay(true);
+    } else {
+      setIsAutoPlay((prev) => !prev);
+    }
   };
 
   // Auto-scroll ke pesan paling bawah
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [visibleCount]);
+  }, [visibleCount, isTyping]);
 
-  // Kontrol keyboard: Spasi, Enter, atau Panah Kanan untuk lanjut dialog (nonaktif saat modal terbuka)
+  // Kontrol keyboard: Spasi, Enter, atau Panah Kanan untuk lanjut dialog
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (isModalOpen) return;
       if (["Space", "Enter", "ArrowRight"].includes(e.code)) {
         e.preventDefault();
+        setIsAutoPlay(false); // Matikan auto-play jika user mengambil alih secara manual
         handleNextMessage();
       }
     };
@@ -86,6 +160,10 @@ export default function App() {
 
   const visibleMessages = dialogues.slice(0, visibleCount);
   const isFinished = dialogues.length > 0 && visibleCount >= dialogues.length;
+
+  // Menentukan siapa karakter yang sedang mengetik untuk pesan berikutnya
+  const nextDialogue = dialogues[visibleCount];
+  const typingSenderName = nextDialogue && activeConv ? (nextDialogue.sender === "A" ? activeConv.char_a_name : activeConv.char_b_name) : "";
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#313338] text-[#dbdee1] select-none font-sans">
@@ -156,7 +234,13 @@ export default function App() {
       </aside>
 
       {/* AREA CHAT UTAMA (Klik di mana saja untuk memunculkan pesan berikutnya) */}
-      <main onClick={handleNextMessage} className="flex-1 flex flex-col h-full bg-[#313338] cursor-pointer relative">
+      <main
+        onClick={() => {
+          if (isAutoPlay) setIsAutoPlay(false);
+          handleNextMessage();
+        }}
+        className="flex-1 flex flex-col h-full bg-[#313338] cursor-pointer relative"
+      >
         {/* Header Channel */}
         <header className="h-12 px-4 flex items-center justify-between border-b border-[#1f2023] shadow-sm shrink-0 bg-[#313338]">
           <div className="flex items-center gap-2 min-w-0">
@@ -174,11 +258,22 @@ export default function App() {
             {activeConv?.description && <span className="hidden lg:inline text-xs text-[#949ba4] border-l border-[#3f4147] pl-3 ml-1 truncate">{activeConv.description}</span>}
           </div>
 
-          {/* Indikator Progress & Tombol Ulang */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Tombol Auto-Play, Indikator Progress & Tombol Ulang */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              onClick={toggleAutoPlay}
+              disabled={dialogues.length === 0}
+              title={isAutoPlay ? "Jeda Auto-Play" : "Putar Otomatis"}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition ${isAutoPlay ? "bg-[#23a55a] text-white" : "bg-[#2b2d31] hover:bg-[#404249] text-[#dbdee1]"}`}
+            >
+              {isAutoPlay ? <Pause size={13} /> : <Play size={13} />}
+              <span>{isAutoPlay ? "Auto ON" : "Auto"}</span>
+            </button>
+
             <span className="text-xs font-mono bg-[#2b2d31] px-2.5 py-1 rounded text-[#949ba4]">
               {visibleCount} / {dialogues.length}
             </span>
+
             <button onClick={handleRestart} title="Ulangi percakapan dari awal" className="p-1.5 rounded hover:bg-[#404249] text-[#b5bac1] hover:text-white transition">
               <RotateCcw size={17} />
             </button>
@@ -194,8 +289,8 @@ export default function App() {
               </div>
               <h2 className="text-2xl font-bold text-white">Selamat datang di #{activeConv.slug}!</h2>
               <p className="text-sm text-[#949ba4] mt-1">
-                Percakapan antara <strong style={{ color: activeConv.char_a_color }}>{activeConv.char_a_name}</strong> dan <strong style={{ color: activeConv.char_b_color }}>{activeConv.char_b_name}</strong>. Klik di mana saja untuk
-                memunculkan pesan.
+                Percakapan antara <strong style={{ color: activeConv.char_a_color }}>{activeConv.char_a_name}</strong> dan <strong style={{ color: activeConv.char_b_color }}>{activeConv.char_b_name}</strong>. Klik di mana saja atau aktifkan
+                tombol Auto di atas.
               </p>
             </div>
           )}
@@ -209,7 +304,6 @@ export default function App() {
 
             return (
               <div key={msg.id} className={`group flex items-start gap-4 px-2 py-0.5 rounded hover:bg-[#2e3035] transition-colors ${isGrouped ? "mt-0" : "mt-4 pt-1"}`}>
-                {/* Avatar atau nomor urut tersembunyi jika pesan dari pengirim yang sama */}
                 {isGrouped ? (
                   <div className="w-10 shrink-0 text-[10px] text-transparent group-hover:text-[#949ba4] text-right pt-1">#{msg.step_order}</div>
                 ) : (
@@ -218,7 +312,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Isi Teks Pesan */}
                 <div className="flex-1 min-w-0">
                   {!isGrouped && (
                     <div className="flex items-baseline gap-2">
@@ -238,8 +331,24 @@ export default function App() {
           <div ref={chatEndRef} />
         </div>
 
+        {/* Indikator Sedang Mengetik Khas Discord */}
+        <div className="h-6 px-5 flex items-center shrink-0">
+          {isTyping && typingSenderName && (
+            <div className="flex items-center gap-2 text-xs text-[#b5bac1]">
+              <span className="flex items-center gap-1 bg-[#2b2d31] px-2 py-1 rounded-full">
+                <span className="w-1.5 h-1.5 bg-white rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                <span className="w-1.5 h-1.5 bg-white rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+                <span className="w-1.5 h-1.5 bg-white rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+              </span>
+              <span>
+                <strong className="text-white font-semibold">{typingSenderName}</strong> sedang mengetik...
+              </span>
+            </div>
+          )}
+        </div>
+
         {/* Bilah Bawah (Prompt Klik / Selesai) */}
-        <div className="px-4 pb-5 pt-2 shrink-0">
+        <div className="px-4 pb-5 pt-1 shrink-0">
           <div className="bg-[#383a40] rounded-lg px-4 py-3 flex items-center justify-between text-sm text-[#949ba4]">
             {isFinished ? (
               <div className="flex items-center justify-between w-full">
@@ -252,9 +361,9 @@ export default function App() {
               <>
                 <span className="flex items-center gap-2">
                   <Play size={14} className="text-[#5865F2] fill-[#5865F2]" />
-                  Klik di mana saja (atau tekan Spasi) untuk pesan berikutnya...
+                  {isAutoPlay ? "Mode Auto-Play aktif (klik layar untuk jeda)..." : "Klik di mana saja (atau tekan Spasi) untuk pesan berikutnya..."}
                 </span>
-                <span className="text-xs bg-[#2b2d31] px-2 py-0.5 rounded">Tap</span>
+                <span className="text-xs bg-[#2b2d31] px-2 py-0.5 rounded">{isAutoPlay ? "Auto" : "Tap"}</span>
               </>
             )}
           </div>
