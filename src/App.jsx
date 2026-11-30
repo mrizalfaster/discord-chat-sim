@@ -1,12 +1,10 @@
-import { ChevronDown, Gift, Hash, Languages, Menu, MessageSquare, Minus, Pause, Pencil, Play, Plus, RotateCcw, Smile, Sticker, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronDown, Gift, Hash, Languages, Menu, MessageSquare, Pause, Pencil, Play, Plus, RotateCcw, Smile, Sticker, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CreateChannelModal, { getMemberColor } from "./components/CreateChannelModal";
 import CreateServerModal from "./components/CreateServerModal";
 import RichMessageContent from "./components/RichMessageContent";
 import { supabase } from "./lib/supabase";
 import { playDiscordPing } from "./utils/sound";
-
-const SPEED_OPTIONS = [0.5, 0.75, 1, 1.5, 2];
 
 const LANG_MODES = [
   { id: "all", label: "ALL", title: "Semua (JP + Romaji + ID + EN)" },
@@ -59,12 +57,27 @@ export default function App() {
   const [isServerModalOpen, setIsServerModalOpen] = useState(false);
   const [editServerData, setEditServerData] = useState(null);
 
+  // Kontrol Typing & Auto-Play dalam satuan detik (bebas ketik sendiri)
   const [isTyping, setIsTyping] = useState(false);
   const [isAutoPlay, setIsAutoPlay] = useState(false);
-  const [autoSpeed, setAutoSpeed] = useState(1);
+  const [typingSec, setTypingSec] = useState("0.5");
+  const [autoDelaySec, setAutoDelaySec] = useState("1.5");
 
   const scrollContainerRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+
+  // Konversi aman string input detik ke milidetik
+  const parsedTypingMs = useMemo(() => {
+    const val = parseFloat(typingSec);
+    if (Number.isNaN(val) || val < 0) return 500;
+    return Math.min(60, val) * 1000;
+  }, [typingSec]);
+
+  const parsedAutoDelayMs = useMemo(() => {
+    const val = parseFloat(autoDelaySec);
+    if (Number.isNaN(val) || val < 0) return 1500;
+    return Math.min(60, val) * 1000;
+  }, [autoDelaySec]);
 
   const clearTypingTimer = useCallback(() => {
     if (typingTimeoutRef.current) {
@@ -196,11 +209,16 @@ export default function App() {
       return;
     }
 
+    if (parsedTypingMs === 0) {
+      revealNextImmediate();
+      return;
+    }
+
     setIsTyping(true);
     typingTimeoutRef.current = setTimeout(() => {
       revealNextImmediate();
-    }, 480);
-  }, [isModalOpen, isServerModalOpen, sidebarOpen, mobileMembersOpen, visibleCount, dialogues.length, isTyping, revealNextImmediate]);
+    }, parsedTypingMs);
+  }, [isModalOpen, isServerModalOpen, sidebarOpen, mobileMembersOpen, visibleCount, dialogues.length, isTyping, parsedTypingMs, revealNextImmediate]);
 
   useEffect(() => {
     if (!isAutoPlay || isModalOpen || isServerModalOpen) return;
@@ -211,21 +229,24 @@ export default function App() {
       return;
     }
 
-    const readDelay = (visibleCount === 0 ? 250 : 1350) / autoSpeed;
-    const typingDuration = 750 / autoSpeed;
+    const readDelay = visibleCount === 0 ? 250 : parsedAutoDelayMs;
 
     const startTypingTimer = setTimeout(() => {
+      if (parsedTypingMs === 0) {
+        revealNextImmediate();
+        return;
+      }
       setIsTyping(true);
       typingTimeoutRef.current = setTimeout(() => {
         revealNextImmediate();
-      }, typingDuration);
+      }, parsedTypingMs);
     }, readDelay);
 
     return () => {
       clearTimeout(startTypingTimer);
       clearTypingTimer();
     };
-  }, [isAutoPlay, isModalOpen, isServerModalOpen, visibleCount, dialogues.length, autoSpeed, revealNextImmediate, clearTypingTimer]);
+  }, [isAutoPlay, isModalOpen, isServerModalOpen, visibleCount, dialogues.length, parsedAutoDelayMs, parsedTypingMs, revealNextImmediate, clearTypingTimer]);
 
   const handleRestart = (e) => {
     e.stopPropagation();
@@ -242,15 +263,6 @@ export default function App() {
     } else {
       setIsAutoPlay((prev) => !prev);
     }
-  };
-
-  const changeSpeed = (e, delta) => {
-    e.stopPropagation();
-    setAutoSpeed((prev) => {
-      const currentIdx = SPEED_OPTIONS.indexOf(prev);
-      const nextIdx = Math.min(SPEED_OPTIONS.length - 1, Math.max(0, currentIdx + delta));
-      return SPEED_OPTIONS[nextIdx];
-    });
   };
 
   const handleOpenEdit = async (e, conv) => {
@@ -288,17 +300,21 @@ export default function App() {
     }
   };
 
+  // Auto-scroll hanya saat pesan baru muncul atau status typing berubah (bukan saat ganti bahasa)
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
     requestAnimationFrame(() => {
       el.scrollTop = el.scrollHeight;
     });
-  }, [visibleCount, isTyping, langMode]);
+  }, [visibleCount, isTyping]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (isModalOpen || isServerModalOpen) return;
+      // Jangan bajak tombol spasi/enter saat pengguna sedang mengetik angka di kotak input detik
+      if (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+
       if (["Space", "Enter", "ArrowRight"].includes(e.code)) {
         e.preventDefault();
         setIsAutoPlay(false);
@@ -365,7 +381,6 @@ export default function App() {
   const nextDialogue = dialogues[visibleCount];
   const nextSenderInfo = nextDialogue ? resolveSenderInfo(nextDialogue) : null;
 
-  const speedIndex = SPEED_OPTIONS.indexOf(autoSpeed);
   const todayLabel = new Date().toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",
@@ -442,10 +457,7 @@ export default function App() {
               const isSelected = activeServer?.id === srv.id;
               return (
                 <div key={srv.id} onClick={() => handleSelectServer(srv)} title={srv.name} className="group relative flex items-center justify-center w-full cursor-pointer">
-                  {/* Indikator Putih di Kiri Ikon */}
                   <span className={`absolute left-0 w-1 bg-white rounded-r-full transition-all duration-200 ${isSelected ? "h-10" : "h-0 group-hover:h-5"}`} />
-
-                  {/* Gelembung / Squircle Grup */}
                   <div
                     style={{
                       backgroundColor: isSelected ? srv.color || "#5865F2" : "#313338",
@@ -460,7 +472,6 @@ export default function App() {
 
             <div className="w-8 h-[2px] bg-[#35363c] rounded-full my-0.5 shrink-0" />
 
-            {/* Tombol + Tambah Grup Server Baru */}
             <button
               onClick={() => {
                 setEditServerData(null);
@@ -475,7 +486,6 @@ export default function App() {
 
           {/* SIDEBAR DAFTAR CHANNEL DI DALAM GRUP TERPILIH */}
           <aside className="w-60 h-full bg-[#2b2d31] md:rounded-tl-[8px] flex flex-col overflow-hidden">
-            {/* Header Nama Grup + Edit/Hapus Grup */}
             <div className="h-12 px-3.5 flex items-center justify-between border-b border-[#1f2023] shrink-0 gap-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="font-semibold text-[#f2f3f5] text-[15px] truncate">{activeServer?.name || "Pilih Grup"}</span>
@@ -507,7 +517,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Daftar Obrolan / Channels */}
             <div className="flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
               <div className="px-1.5 pb-1 flex items-center justify-between text-[11px] font-bold tracking-[0.02em] text-[#949ba4] hover:text-[#dbdee1] uppercase">
                 <button onClick={() => setChannelsExpanded((prev) => !prev)} className="flex items-center gap-0.5 uppercase">
@@ -581,7 +590,6 @@ export default function App() {
               )}
             </div>
 
-            {/* User Status Panel */}
             <div className="h-[52px] bg-[#232428] px-2 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-[#35373c] min-w-0">
                 <div className="relative shrink-0">
@@ -637,6 +645,7 @@ export default function App() {
 
             {/* Kontrol Desktop + Tombol Aksi Mobile */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Pilihan Bahasa (Desktop) */}
               <div onClick={(e) => e.stopPropagation()} className="hidden md:flex items-center bg-[#2b2d31] rounded-[4px] p-0.5 border border-[#1f2023]">
                 <Languages size={13} className="text-[#949ba4] mx-1.5 shrink-0" />
                 {LANG_MODES.map((m) => (
@@ -651,7 +660,27 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="hidden sm:flex items-center bg-[#2b2d31] rounded-[4px] overflow-hidden border border-[#1f2023]">
+              {/* Input Custom Detik Typing (Desktop) */}
+              <div onClick={(e) => e.stopPropagation()} title="Durasi mengetik (dalam detik, bebas ketik angka)" className="hidden sm:flex items-center bg-[#2b2d31] rounded-[4px] px-1.5 py-0.5 border border-[#1f2023] gap-1">
+                <span className="text-[11px] text-[#949ba4] select-none">⌨️</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="60"
+                  value={typingSec}
+                  onChange={(e) => setTypingSec(e.target.value)}
+                  onBlur={() => {
+                    if (typingSec === "" || Number.isNaN(parseFloat(typingSec))) setTypingSec("0.5");
+                  }}
+                  aria-label="Durasi typing dalam detik"
+                  className="w-11 bg-[#1e1f22] text-center text-[11px] font-mono text-[#f2f3f5] rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
+                />
+                <span className="text-[10px] text-[#949ba4] font-mono">s</span>
+              </div>
+
+              {/* Tombol Auto-Play + Input Custom Jeda Auto-Play (Desktop) */}
+              <div onClick={(e) => e.stopPropagation()} className="hidden sm:flex items-center bg-[#2b2d31] rounded-[4px] overflow-hidden border border-[#1f2023]">
                 <button
                   onClick={toggleAutoPlay}
                   disabled={dialogues.length === 0}
@@ -661,19 +690,23 @@ export default function App() {
                   <span>{isAutoPlay ? "Auto ON" : "Auto"}</span>
                 </button>
 
-                <button onClick={(e) => changeSpeed(e, -1)} disabled={speedIndex === 0} className="px-1.5 py-1 border-l border-[#1f2023] text-[#b5bac1] hover:text-[#f2f3f5] hover:bg-[#35373c] disabled:opacity-30 transition">
-                  <Minus size={12} />
-                </button>
-
-                <span className="px-1.5 py-1 text-xs font-mono text-[#dbdee1] min-w-[38px] text-center">{autoSpeed}x</span>
-
-                <button
-                  onClick={(e) => changeSpeed(e, 1)}
-                  disabled={speedIndex === SPEED_OPTIONS.length - 1}
-                  className="px-1.5 py-1 border-l border-[#1f2023] text-[#b5bac1] hover:text-[#f2f3f5] hover:bg-[#35373c] disabled:opacity-30 transition"
-                >
-                  <Plus size={12} />
-                </button>
+                <div title="Jeda antar pesan saat Auto-Play (dalam detik)" className="flex items-center gap-1 px-1.5 py-0.5 border-l border-[#1f2023]">
+                  <span className="text-[10px] text-[#949ba4]">⏱️</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="60"
+                    value={autoDelaySec}
+                    onChange={(e) => setAutoDelaySec(e.target.value)}
+                    onBlur={() => {
+                      if (autoDelaySec === "" || Number.isNaN(parseFloat(autoDelaySec))) setAutoDelaySec("1.5");
+                    }}
+                    aria-label="Jeda Auto-Play dalam detik"
+                    className="w-11 bg-[#1e1f22] text-center text-[11px] font-mono text-[#f2f3f5] rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
+                  />
+                  <span className="text-[10px] text-[#949ba4] font-mono">s</span>
+                </div>
               </div>
 
               <span className="hidden sm:inline-block text-xs font-mono bg-[#2b2d31] border border-[#1f2023] px-2 py-1 rounded-[4px] text-[#b5bac1]">
@@ -729,18 +762,45 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {/* Input Custom Typing di HP */}
+              <div className="flex items-center bg-[#1e1f22] rounded-[4px] px-1.5 py-0.5 gap-1" title="Durasi mengetik (detik)">
+                <span className="text-[10px] text-[#949ba4]">⌨️</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="60"
+                  value={typingSec}
+                  onChange={(e) => setTypingSec(e.target.value)}
+                  onBlur={() => {
+                    if (typingSec === "" || Number.isNaN(parseFloat(typingSec))) setTypingSec("0.5");
+                  }}
+                  className="w-10 bg-[#2b2d31] text-center text-[11px] font-mono text-[#f2f3f5] rounded px-0.5 py-0.5 focus:outline-none"
+                />
+                <span className="text-[10px] text-[#949ba4] font-mono">s</span>
+              </div>
+
+              {/* Tombol Auto + Input Custom Jeda Auto di HP */}
               <div className="flex items-center bg-[#1e1f22] rounded-[4px] overflow-hidden">
                 <button onClick={toggleAutoPlay} disabled={dialogues.length === 0} className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium ${isAutoPlay ? "bg-[#23a55a] text-white" : "text-[#dbdee1]"}`}>
                   {isAutoPlay ? <Pause size={11} /> : <Play size={11} />}
                   <span>{isAutoPlay ? "ON" : "Auto"}</span>
                 </button>
-                <button onClick={(e) => changeSpeed(e, -1)} disabled={speedIndex === 0} className="px-1.5 py-1 border-l border-[#2b2d31] text-[#b5bac1] disabled:opacity-30">
-                  <Minus size={11} />
-                </button>
-                <span className="px-1 text-[11px] font-mono text-[#dbdee1]">{autoSpeed}x</span>
-                <button onClick={(e) => changeSpeed(e, 1)} disabled={speedIndex === SPEED_OPTIONS.length - 1} className="px-1.5 py-1 border-l border-[#2b2d31] text-[#b5bac1] disabled:opacity-30">
-                  <Plus size={11} />
-                </button>
+                <div className="flex items-center gap-0.5 px-1 py-0.5 border-l border-[#2b2d31]" title="Jeda Auto-Play (detik)">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="60"
+                    value={autoDelaySec}
+                    onChange={(e) => setAutoDelaySec(e.target.value)}
+                    onBlur={() => {
+                      if (autoDelaySec === "" || Number.isNaN(parseFloat(autoDelaySec))) setAutoDelaySec("1.5");
+                    }}
+                    className="w-10 bg-[#2b2d31] text-center text-[11px] font-mono text-[#f2f3f5] rounded px-0.5 py-0.5 focus:outline-none"
+                  />
+                  <span className="text-[10px] text-[#949ba4] font-mono">s</span>
+                </div>
               </div>
 
               <span className="text-[11px] font-mono bg-[#1e1f22] px-2 py-1 rounded-[4px] text-[#b5bac1]">
@@ -861,7 +921,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Indikator Mengetik */}
+          {/* Indikator Mengetik (Tanpa teks angka detik di sebelahnya) */}
           <div className={`h-6 px-3 sm:px-4 flex items-center shrink-0 ${nextSenderInfo?.isRight ? "justify-end" : "justify-start"}`}>
             {isTyping && nextSenderInfo && (
               <div className={`animate-discord-msg flex items-center gap-2 text-xs text-[#dbdee1] ${nextSenderInfo.isRight ? "flex-row-reverse" : "flex-row"}`}>
@@ -896,11 +956,11 @@ export default function App() {
                     <div className="w-6 h-6 rounded-full bg-[#b5bac1] text-[#313338] flex items-center justify-center shrink-0">
                       <Plus size={15} strokeWidth={3} />
                     </div>
-                    <span className="truncate text-[#80848e] text-[13.5px] sm:text-[14.5px]">{isAutoPlay ? `Auto-Play ${autoSpeed}x aktif...` : `Tap layar untuk pesan berikutnya di #${activeConv?.slug || "obrolan"}`}</span>
+                    <span className="truncate text-[#80848e] text-[13.5px] sm:text-[14.5px]">{isAutoPlay ? `Auto-Play aktif (jeda ${autoDelaySec || 0}s)...` : `Tap layar untuk pesan berikutnya di #${activeConv?.slug || "obrolan"}`}</span>
                   </div>
 
                   <div className="flex items-center gap-3 text-[#b5bac1] shrink-0 ml-2">
-                    <span className="text-[10px] sm:text-[11px] font-mono bg-[#2b2d31] px-2 py-0.5 rounded-[4px] text-[#949ba4]">{isAutoPlay ? `AUTO ${autoSpeed}x` : "TAP / SPACE"}</span>
+                    <span className="text-[10px] sm:text-[11px] font-mono bg-[#2b2d31] px-2 py-0.5 rounded-[4px] text-[#949ba4]">{isAutoPlay ? `AUTO ${autoDelaySec || 0}s` : "TAP / SPACE"}</span>
                     <Gift size={20} className="hidden sm:block hover:text-[#dbdee1]" />
                     <Sticker size={20} className="hidden sm:block hover:text-[#dbdee1]" />
                     <Smile size={20} className="hidden sm:block hover:text-[#dbdee1]" />
