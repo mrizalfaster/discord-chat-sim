@@ -1,4 +1,4 @@
-import { Eye, Pause, Play } from "lucide-react";
+import { BookOpen, ChevronUp, Eye, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 const STICKER_MAP = {
@@ -23,13 +23,32 @@ function isOnlyEmoji(str = "") {
   return withoutEmoji.length === 0;
 }
 
+// Parser format breakdown: "今日(kyou)=hari ini; の(no)=partikel kepemilikan"
+function parseWordBreakdown(raw = "") {
+  if (!raw) return [];
+  return raw
+    .split(";")
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => {
+      const eqIdx = item.indexOf("=");
+      if (eqIdx === -1) return { term: item, meaning: "" };
+      return {
+        term: item.slice(0, eqIdx).trim(),
+        meaning: item.slice(eqIdx + 1).trim(),
+      };
+    });
+}
+
 export default function RichMessageContent({ msg, isRight, langMode = "all" }) {
   const [isPlayingVoice, setIsPlayingVoice] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const [showBreakdown, setShowBreakdown] = useState(false);
   const timerRef = useRef(null);
 
   const type = msg.msg_type || "text";
   const media = (msg.media_content || "").trim();
+  const wordList = parseWordBreakdown(msg.word_breakdown);
 
   useEffect(() => {
     setRevealed(false);
@@ -110,42 +129,59 @@ export default function RichMessageContent({ msg, isRight, langMode = "all" }) {
     return <p className={`text-4xl leading-snug mt-0.5 select-text ${isRight ? "text-right" : "text-left"}`}>{msg.message}</p>;
   }
 
-  // MODE 🇮🇩 INDO SAJA
-  if (langMode === "id-only") {
-    const indoText = msg.sub_text || msg.message;
+  const renderBreakdownSection = () => {
+    if (wordList.length === 0) return null;
     return (
-      <div className={`mt-0.5 flex flex-col max-w-[68ch] ${isRight ? "items-end text-right" : "items-start text-left"}`}>
-        <p className="text-[15.5px] leading-[1.45] text-[#f2f3f5] whitespace-pre-wrap break-words select-text font-normal">{indoText}</p>
+      <div className={`mt-1.5 flex flex-col ${isRight ? "items-end" : "items-start"}`}>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowBreakdown((prev) => !prev);
+          }}
+          className="inline-flex items-center gap-1 text-[11px] bg-[#2b2d31] hover:bg-[#383a40] text-[#949ba4] hover:text-[#f2f3f5] px-2 py-0.5 rounded border border-[#1f2023] transition"
+        >
+          {showBreakdown ? <ChevronUp size={11} /> : <BookOpen size={11} className="text-[#5865F2]" />}
+          <span>{showBreakdown ? "Tutup Bedah Kata" : `Bedah Per Kata (${wordList.length})`}</span>
+        </button>
+
+        {showBreakdown && (
+          <div onClick={(e) => e.stopPropagation()} className="mt-1.5 bg-[#232428] border border-[#1f2023] rounded-md p-2.5 flex flex-wrap gap-1.5 max-w-[68ch] text-left cursor-default">
+            {wordList.map((w, idx) => (
+              <div key={idx} className="bg-[#2b2d31] border border-[#35373c] rounded px-2 py-1 text-[11.5px] leading-snug">
+                <div className="font-semibold text-[#f2f3f5] select-text">{w.term}</div>
+                {w.meaning && <div className="text-[#949ba4] text-[10.5px] select-text">{w.meaning}</div>}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
-  }
+  };
 
-  // MODE ABC ROMAJI SAJA
   if (langMode === "romaji-only") {
-    const romajiText = msg.romaji || msg.message;
     return (
       <div className={`mt-0.5 flex flex-col max-w-[68ch] ${isRight ? "items-end text-right" : "items-start text-left"}`}>
-        <p className="text-[15.5px] leading-[1.45] text-[#f2f3f5] whitespace-pre-wrap break-words select-text font-normal">{romajiText}</p>
+        <p className="text-[15.5px] leading-[1.45] text-[#f2f3f5] whitespace-pre-wrap break-words select-text font-normal">{msg.romaji || msg.message}</p>
+        {renderBreakdownSection()}
       </div>
     );
   }
 
-  // MODE 🇮🇩 INDO SAJA
   if (langMode === "id-only") {
-    const indoText = msg.sub_text || msg.message;
     return (
       <div className={`mt-0.5 flex flex-col max-w-[68ch] ${isRight ? "items-end text-right" : "items-start text-left"}`}>
-        <p className="text-[15.5px] leading-[1.45] text-[#f2f3f5] whitespace-pre-wrap break-words select-text font-normal">{indoText}</p>
+        <p className="text-[15.5px] leading-[1.45] text-[#f2f3f5] whitespace-pre-wrap break-words select-text font-normal">{msg.sub_text || msg.message}</p>
+        {renderBreakdownSection()}
       </div>
     );
   }
 
-  // MODE 🇬🇧 INGGRIS SAJA
   if (langMode === "en-only") {
-    const enText = msg.en_text || msg.sub_text || msg.message;
     return (
       <div className={`mt-0.5 flex flex-col max-w-[68ch] ${isRight ? "items-end text-right" : "items-start text-left"}`}>
-        <p className="text-[15.5px] leading-[1.45] text-[#f2f3f5] whitespace-pre-wrap break-words select-text font-normal">{enText}</p>
+        <p className="text-[15.5px] leading-[1.45] text-[#f2f3f5] whitespace-pre-wrap break-words select-text font-normal">{msg.en_text || msg.sub_text || msg.message}</p>
+        {renderBreakdownSection()}
       </div>
     );
   }
@@ -189,6 +225,8 @@ export default function RichMessageContent({ msg, isRight, langMode = "all" }) {
           <Eye size={11} /> Lihat Arti
         </button>
       )}
+
+      {renderBreakdownSection()}
     </div>
   );
 }

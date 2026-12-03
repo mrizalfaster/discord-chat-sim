@@ -60,8 +60,8 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData,
             return `${prefix}: [voice:${d.media_content || "0:05|Pesan suara"}]`;
           }
 
-          if (d.romaji || d.en_text) {
-            const parts = [d.message, d.romaji || "", d.sub_text || "", d.en_text || ""];
+          if (d.romaji || d.en_text || d.word_breakdown) {
+            const parts = [d.message, d.romaji || "", d.sub_text || "", d.en_text || "", d.word_breakdown || ""];
             while (parts.length > 1 && !parts[parts.length - 1]) {
               parts.pop();
             }
@@ -161,11 +161,13 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData,
         let romaji = null;
         let subText = null;
         let enText = null;
+        let wordBreakdown = null;
 
         if (parts.length >= 3) {
           romaji = parts[1] || null;
           subText = parts[2] || null;
           enText = parts[3] || null;
+          wordBreakdown = parts[4] || null;
         } else if (parts.length === 2) {
           subText = parts[1] || null;
         }
@@ -182,6 +184,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData,
           romaji,
           sub_text: subText,
           en_text: enText,
+          word_breakdown: wordBreakdown,
         };
       })
       .filter(Boolean);
@@ -260,6 +263,7 @@ export default function CreateChannelModal({ isOpen, onClose, onSaved, editData,
         romaji: item.romaji,
         sub_text: item.sub_text,
         en_text: item.en_text,
+        word_breakdown: item.word_breakdown,
       }));
 
       const { error: diagError } = await supabase.from("dialogues").insert(rowsToInsert);
