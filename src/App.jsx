@@ -1,5 +1,6 @@
 import { ChevronDown, Gift, Hash, Languages, Menu, MessageSquare, Pause, Pencil, Play, Plus, RotateCcw, Smile, Sticker, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ChannelKanjiNotesModal from "./components/ChannelKanjiNotesModal";
 import CreateChannelModal, { getMemberColor } from "./components/CreateChannelModal";
 import CreateServerModal from "./components/CreateServerModal";
 import RichMessageContent from "./components/RichMessageContent";
@@ -50,6 +51,7 @@ export default function App() {
   const [channelsExpanded, setChannelsExpanded] = useState(true);
   const [loading, setLoading] = useState(true);
   const [langMode, setLangMode] = useState("all");
+  const [isNotesOpen, setIsNotesOpen] = useState(false);
 
   // Modal Channel (Obrolan) & Modal Server (Grup Pojok Kiri)
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -743,6 +745,28 @@ export default function App() {
               >
                 <Users size={18} />
               </button>
+
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (activeConv) setIsNotesOpen(true);
+                }}
+                disabled={!activeConv}
+                title="Catatan Kanji Obrolan Ini"
+                className="p-1.5 rounded-[4px] hover:bg-[#35373c] text-[#b5bac1] hover:text-[#f2f3f5] disabled:opacity-40 transition"
+              >
+                📝
+              </button>
+
+              <ChannelKanjiNotesModal
+                isOpen={isNotesOpen}
+                conversation={activeConv}
+                onClose={() => setIsNotesOpen(false)}
+                onUpdated={(updatedConv) => {
+                  setConversations((prev) => prev.map((c) => (c.id === updatedConv.id ? updatedConv : c)));
+                  setActiveConv(updatedConv);
+                }}
+              />
             </div>
           </header>
 
